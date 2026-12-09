@@ -41,6 +41,7 @@ public sealed class ArcadeGame : Game
         pixel = new Texture2D(GraphicsDevice,1,1);
         pixel.SetData(new[]{Color.White});
         LoadActors();
+        LoadOriginalAtlas();
     }
     private Texture2D[] actors = null!;
     private float animationClock;
@@ -77,8 +78,45 @@ public sealed class ArcadeGame : Game
             actors[n].SetData(data);
         }
     }
+    private Texture2D? atlas;
+    private Rectangle[] playerFrames = Array.Empty<Rectangle>();
+    private Rectangle[] rivalFrames = Array.Empty<Rectangle>();
+    private Rectangle[] bossFrames = Array.Empty<Rectangle>();
+    private Rectangle[] chairFrames = Array.Empty<Rectangle>();
+    private void LoadOriginalAtlas()
+    {
+        string path=Path.Combine(AppContext.BaseDirectory,"Assets","rodas_em_chamas_atlas_de_sprites.png");
+        if(!File.Exists(path)) return;
+        try
+        {
+            using var stream=File.OpenRead(path);
+            atlas=Texture2D.FromStream(GraphicsDevice,stream);
+            if(atlas.Width!=1536 || atlas.Height!=1024) { atlas.Dispose(); atlas=null; return; }
+            Rectangle[] Row(int y,int h,int[] edges) => Enumerable.Range(0,edges.Length-1).Select(i=>new Rectangle(edges[i],y,edges[i+1]-edges[i],h)).ToArray();
+            playerFrames=Row(0,192,new[]{0,180,370,550,735,935,1130,1340,1536});
+            rivalFrames=Row(192,176,new[]{0,164,340,510,685,850,1020,1190,1360,1536})
+                .Concat(Row(368,170,new[]{0,164,340,510,685,850,1020,1190,1360,1536})).ToArray();
+            bossFrames=Row(538,284,new[]{0,310,605,960,1270,1536});
+            chairFrames=Row(822,202,new[]{0,215,440,650,880,1090,1310,1536});
+        }
+        catch(Exception ex) when(ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is NotSupportedException)
+        { atlas?.Dispose(); atlas=null; Console.Error.WriteLine(ex.Message); }
+    }
+    private void AtlasActor(Rectangle source,Vector2 p,int size,bool flip=false,Color? tint=null)
+    {
+        float scale=(float)size/Math.Max(source.Width,source.Height);
+        batch.Draw(atlas!,p,source,tint??Color.White,0,new Vector2(source.Width/2f,source.Height/2f),scale,flip?SpriteEffects.FlipHorizontally:SpriteEffects.None,0);
+    }
     private void Actor(int index,Vector2 p,int size,bool flip=false,Color? tint=null)
     {
+        if(atlas!=null)
+        {
+            if(garage) { int[] order={0,1,6,4,2,3,5}; AtlasActor(chairFrames[order[model]],p,size); }
+            else if(index<14) { int frame=velocity.LengthSquared()>100?1+(int)(animationClock*10)%7:0; AtlasActor(playerFrames[frame],p,size,flip); }
+            else if(size>=70) { int[] order={0,3,4,2}; AtlasActor(bossFrames[order[stage-1]],p,size,flip); }
+            else { int group=(index-14+stage-1)%6; AtlasActor(rivalFrames[group*3+(int)(animationClock*9)%3],p,size,flip); }
+            return;
+        }
         batch.Draw(actors[index],new Rectangle((int)p.X-size/2,(int)p.Y-size/2,size,size),null,tint??Color.White,0,Vector2.Zero,flip?SpriteEffects.FlipHorizontally:SpriteEffects.None,0);
     }
     private void Arena()
@@ -187,6 +225,7 @@ public sealed class ArcadeGame : Game
     }
     protected override void UnloadContent()
     {
+        atlas?.Dispose();
         foreach(var actor in actors) actor.Dispose();
         pixel.Dispose();
         batch.Dispose();
