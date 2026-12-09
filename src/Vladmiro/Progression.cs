@@ -10,15 +10,26 @@ public sealed class Progression
     private static string SavePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"RodaEmChamas","save.json");
     public static Progression Load()
     {
-        try { return JsonSerializer.Deserialize<Progression>(File.ReadAllText(SavePath)) ?? new(); }
+        try {
+            var progress=JsonSerializer.Deserialize<Progression>(File.ReadAllText(SavePath)) ?? new();
+            progress.Unlocked ??= new();
+            progress.Unlocked.RemoveWhere(i=>i<0 || i>6);
+            progress.Unlocked.Add(0);
+            progress.GoldenGears=Math.Max(0,progress.GoldenGears);
+            return progress;
+        }
         catch (IOException) { return new(); }
+        catch (UnauthorizedAccessException) { return new(); }
         catch (JsonException) { return new(); }
     }
     public void Save()
     {
+        try {
         Directory.CreateDirectory(Path.GetDirectoryName(SavePath)!);
         File.WriteAllText(SavePath+".tmp",JsonSerializer.Serialize(this));
         File.Move(SavePath+".tmp",SavePath,true);
+        } catch(IOException ex) { Console.Error.WriteLine(ex.Message); }
+        catch(UnauthorizedAccessException ex) { Console.Error.WriteLine(ex.Message); }
     }
     public bool Unlock(int model)
     {
