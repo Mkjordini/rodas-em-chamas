@@ -47,11 +47,11 @@ public sealed class ArcadeGame : Game
     private void LoadActors()
     {
         // Procedural pixel-art fallback; no external content dependency.
-        actors = new Texture2D[9];
+        actors = new Texture2D[18];
         for (int n=0;n<actors.Length;n++)
         {
             var data = new Color[32*32];
-            Color accent = new[]{Color.Red,Color.OrangeRed,Color.Purple,Color.Gold,Color.Green,Color.Cyan,Color.Orange,Color.MediumPurple,Color.Goldenrod}[n];
+            Color accent = n < 14 ? new[]{Color.Red,Color.Cyan,Color.Blue,Color.Gray,Color.Orange,Color.Purple,Color.Gold}[n/2] : new[]{Color.Green,Color.Orange,Color.MediumPurple,Color.Goldenrod}[n-14];
             void Put(int x,int y,Color c) { if(x>=0 && x<32 && y>=0 && y<32) data[y*32+x]=c; }
             void Fill(int x,int y,int w,int h,Color c) { for(int j=y;j<y+h;j++) for(int i=x;i<x+w;i++) Put(i,j,c); }
             void Wheel(int x,int y,int radius)
@@ -63,16 +63,16 @@ public sealed class ArcadeGame : Game
                     if(d<=(radius-3)*(radius-3) && (i==0 || j==0 || i==j || i==-j)) Put(x+i,y+j,accent);
                 }
             }
-            bool chair=n<2;
+            bool chair=n<14;
             Wheel(9,24,7); Wheel(25,25,chair?4:6);
             Fill(8,19,17,3,accent); Fill(20,16,3,9,Color.DarkSlateGray);
             Fill(12,10,9,9,accent); Fill(15,4,8,7,new Color(225,170,110));
             Fill(13,2,11,4,chair?Color.Black:accent); Fill(21,7,2,2,Color.Black);
-            Fill(18,13,8,3,new Color(225,170,110)); Fill(24,15,4,2,Color.Black);
+            Fill(18,13+(chair?n%2:0),8,3,new Color(225,170,110)); Fill(24,15,4,2,Color.Black);
             Fill(13,18,10,4,Color.DarkSlateGray); Fill(21,20,4,4,Color.DarkSlateGray);
             if(chair) { Fill(7,10,3,11,accent); Fill(23,26,6,2,accent); }
             else { Fill(12,23+(n%2),6,2,Color.Gray); }
-            if(n>=5) { Fill(10,9,4,10,accent); Fill(14,1,10,2,Color.Gold); }
+            if(n>=14) { Fill(10,9,4,10,accent); Fill(14,1,10,2,Color.Gold); }
             actors[n]=new Texture2D(GraphicsDevice,32,32);
             actors[n].SetData(data);
         }
@@ -92,7 +92,20 @@ public sealed class ArcadeGame : Game
         for(int i=0;i<5;i++) obstacles.Add(new Rectangle(rng.Next(260,700),rng.Next(40,180)+(i%2)*320,32,32));
         rivals.Clear(); parts.Clear();
         for(int i=0;i<4+stage*2;i++) rivals.Add(new Vector2(rng.Next(40,200),rng.Next(40,500)));
-        for(int i=0;i<5;i++) parts.Add(new Vector2(rng.Next(240,900),rng.Next(40,500)));
+        for(int i=0;i<5;i++)
+        {
+            for(int attempt=0;attempt<100;attempt++)
+            {
+                var candidate=new Vector2(rng.Next(240,900),rng.Next(40,500));
+                if(Blocked(candidate,24) || parts.Any(p=>Vector2.Distance(p,candidate)<40)) continue;
+                parts.Add(candidate); break;
+            }
+        }
+    }
+    private bool Blocked(Vector2 p,int radius)
+    {
+        var bounds=new Rectangle((int)p.X-radius,(int)p.Y-radius,radius*2,radius*2);
+        return obstacles.Any(o=>o.Intersects(bounds));
     }
     private bool Press(KeyboardState k, Keys key) => k.IsKeyDown(key) && previous.IsKeyUp(key);
     protected override void Update(GameTime time)
@@ -141,8 +154,13 @@ public sealed class ArcadeGame : Game
                 float max=speeds[model]+bonus;
                 if(velocity.Length()>max) velocity=Vector2.Normalize(velocity)*max;
             }
-            var next=Vector2.Clamp(position+velocity*dt,new Vector2(15,15),new Vector2(945,525));
-            if(!obstacles.Any(o=>o.Contains((int)next.X,(int)next.Y))) position=next; else velocity=Vector2.Zero;
+            int steps=Math.Max(1,(int)Math.Ceiling(velocity.Length()*dt/4));
+            for(int step=0;step<steps;step++)
+            {
+                var next=Vector2.Clamp(position+velocity*dt/steps,new Vector2(15,15),new Vector2(945,525));
+                if(Blocked(next,12)){velocity=Vector2.Zero;break;}
+                position=next;
+            }
             var synergy=Catalog.Synergy(model,equipped.Values);
             if(drift && synergy=="Curto-Circuito") grace=Math.Max(grace,.1f);
             if(drift && synergy=="Rastro de Asfalto") velocity*=1.005f;
@@ -167,6 +185,13 @@ public sealed class ArcadeGame : Game
         previous=k;
         base.Update(time);
     }
+    protected override void UnloadContent()
+    {
+        foreach(var actor in actors) actor.Dispose();
+        pixel.Dispose();
+        batch.Dispose();
+        base.UnloadContent();
+    }
     private void Rect(Vector2 p,int size,Color color)=>batch.Draw(pixel,new Rectangle((int)p.X-size/2,(int)p.Y-size/2,size,size),color);
     protected override void Draw(GameTime time)
     {
@@ -175,13 +200,13 @@ public sealed class ArcadeGame : Game
         if(!garage)
         {
             foreach(var o in obstacles) batch.Draw(pixel,o,Color.DarkSlateGray);
-            if(bossActive) Actor(4+stage,boss,72,position.X<boss.X);
+            if(bossActive) Actor(13+stage,boss,72,position.X<boss.X);
             foreach(var p in parts) Rect(p,12,Color.Gold);
-            for(int i=0;i<rivals.Count;i++) Actor(2+i%3,rivals[i],36,position.X<rivals[i].X);
-            Actor(velocity.LengthSquared()>100 ? (int)(animationClock*10)%2 : 0,position,44,facing.X<0);
+            for(int i=0;i<rivals.Count;i++) Actor(14+i%3,rivals[i],36,position.X<rivals[i].X);
+            Actor(model*2+(velocity.LengthSquared()>100 ? (int)(animationClock*10)%2 : 0),position,44,facing.X<0);
             batch.Draw(pixel,new Rectangle(12,12,(int)(200*Math.Clamp(shield/integrity[model],0,1)),8),Color.LimeGreen);
         }
-        else Actor(0,new Vector2(480,270),112);
+        else Actor(model*2,new Vector2(480,270),112);
         batch.End();
         base.Draw(time);
     }
