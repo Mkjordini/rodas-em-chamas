@@ -24,7 +24,10 @@ public sealed class RenderingSystem : ISystem
     // Loaded per-file; missing files fall back to the procedural actors below.
     private readonly Dictionary<string, Texture2D> _sprites = new();
     private static readonly string[] PlayerSpriteByChair =
-        { "jogador_comum.png", null!, "jogador_eletrica.png", "jogador_blindada.png", null!, null!, null! };
+    {
+        "jogador_comum.png", "jogador_esportiva.png", "jogador_eletrica.png", "jogador_blindada.png",
+        "jogador_infernal.png", "jogador_gravitacional.png", "jogador_lendaria.png"
+    };
 
     public void Update(GameContext context, float dt)
     {
@@ -635,7 +638,8 @@ public sealed class RenderingSystem : ISystem
         string dir = Path.Combine(AppContext.BaseDirectory, "Assets", "Sprites");
         string[] files =
         {
-            "jogador_comum.png", "jogador_eletrica.png", "jogador_blindada.png",
+            "jogador_comum.png", "jogador_esportiva.png", "jogador_eletrica.png", "jogador_blindada.png",
+            "jogador_infernal.png", "jogador_gravitacional.png", "jogador_lendaria.png",
             "rival_tandem.png", "rival_catador.png",
             "boss_entregador.png", "boss_fantasmas.png", "boss_rei.png"
         };
