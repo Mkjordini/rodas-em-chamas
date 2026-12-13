@@ -41,6 +41,10 @@ public sealed class GameContext
     public Dictionary<string, DebugTextFont> Fonts { get; } = new();
     public KeyboardState CurrentKeyboard { get; set; }
     public KeyboardState PreviousKeyboard { get; set; }
+    public MouseState CurrentMouse { get; set; }
+    public MouseState PreviousMouse { get; set; }
+    public Action? RequestQuit { get; set; }
+    public Action? ToggleFullScreen { get; set; }
     public GamePadState CurrentGamepad { get; set; }
     public GamePadState PreviousGamepad { get; set; }
     public List<Entity> Entities { get; } = new();
@@ -57,7 +61,10 @@ public sealed class GameContext
     public List<Rectangle> Obstacles { get; } = new();
     public Action<string>? LogAction { get; set; }
     public bool DebugMode { get; set; }
-    public int MenuSelection { get; set; } // 0 Jogar, 1 Garagem, 2 Como Jogar (Settings), 3 Créditos
+    public int MenuSelection { get; set; } // index into the current menu page (main/pause)
+    public bool SoundMuted { get; set; }
+    public bool IsFullScreen { get; set; }
+    public bool ControlsFromPause { get; set; }
     public float MasterVolume { get; set; } = 1f;
     public float SfxVolume { get; set; } = 1f;
     public float MusicVolume { get; set; } = 1f;

@@ -51,6 +51,7 @@ public sealed class AudioSystem : ISystem
 
     public void PlaySFX(string name, GameContext context, float volume = 1f, float pitch = 0f, float pan = 0f)
     {
+        if (context.SoundMuted) return;
         if (!_soundEffects.TryGetValue(name, out var sfx)) return;
 
         var instance = sfx.CreateInstance();
@@ -62,6 +63,7 @@ public sealed class AudioSystem : ISystem
 
     public void PlayMusic(string name, GameContext context, bool loop = true, float fadeDuration = 1f)
     {
+        if (context.SoundMuted) return;
         if (_soundEffects.TryGetValue(name, out var sfx))
         {
             if (_currentMusic != null && _currentMusic.State == SoundState.Playing)

@@ -58,6 +58,12 @@ public sealed class ArcadeGame : Game
         _context.Fonts["title"] = _fontTitle;
 
         _context.State = GameState.MainMenu;
+        _context.RequestQuit = Exit;
+        _context.ToggleFullScreen = () =>
+        {
+            _graphics.ToggleFullScreen();
+            _context.IsFullScreen = _graphics.IsFullScreen;
+        };
         _context.Progression = Progression.Load();
         _context.CurrentChairStats = GameContent.ChairStats[0];
 
@@ -100,10 +106,10 @@ public sealed class ArcadeGame : Game
     {
         if (_context.State == GameState.Playing)
         {
-            var partsRemaining = _context.Entities.OfType<PartEntity>().Count();
+            var rivalsRemaining = _context.Entities.OfType<RivalEntity>().Count(r => r.IsActive);
             var bossActive = _context.BossActive && _context.BossEntity?.IsActive == true;
 
-            if (partsRemaining == 0 && !bossActive)
+            if (rivalsRemaining == 0 && !bossActive)
             {
                 _context.State = GameState.Reward;
                 _context.RewardOffers = GameContent.GenerateRewardOffers(_context.Rng, _context.CurrentStage, _context.EquippedParts);

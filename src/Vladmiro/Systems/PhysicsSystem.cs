@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Vladmiro.Core;
 using Vladmiro.Entities;
+using Vladmiro.Content;
 using Vladmiro.Movement;
 
 namespace Vladmiro.Systems;
@@ -11,11 +12,15 @@ public sealed class PhysicsSystem : ISystem
 
     public void Update(GameContext context, float dt)
     {
+        // The simulation only runs during gameplay; menus/garage/reward stay frozen.
+        if (context.State is not (GameState.Playing or GameState.GameOver or GameState.Victory))
+            return;
+
         // Move entities; PlayerEntity is moved by player physics below with
         // collision steps, so skip its free movement. Boss/projectiles use base movement.
         foreach (var entity in context.Entities)
         {
-            if (entity.IsActive && entity is not PlayerEntity)
+            if (entity.IsActive && entity is not PlayerEntity && entity is not ObstacleEntity)
             {
                 entity.Update(context, dt);
             }
@@ -124,37 +129,62 @@ public sealed class PhysicsSystem : ISystem
         {
             float dist = Vector2.Distance(player.Position, rival.Position);
             float minDist = (player.Bounds.Width + rival.Bounds.Width) / 2f;
-            if (dist < minDist)
-            {
-                if (player.GraceTime <= 0 && player.DashTime <= 0 && player.InvincibilityTime <= 0)
-                {
-                    player.OnDamage(rival.ContactDamage, context);
-                    player.GraceTime = 1f;
-                    player.InvincibilityTime = 0.5f;
-                    context.TriggerScreenShake(8f, 0.2f);
-                    SpawnHitParticles(context, player.Position, Color.Red);
-                }
+            if (dist >= minDist || !rival.IsActive) continue;
 
-                if (dist > 0.01f)
-                {
-                    var knockbackDir = (player.Position - rival.Position) / dist;
-                    player.Velocity += knockbackDir * 200f;
-                }
+            // Old combat rule: dashing (or very fast Armored) destroys the rival;
+            // slow contact hurts the player instead.
+            bool smash = player.DashTime > 0
+                || (player.ChairType == ChairType.Armored && player.Velocity.LengthSquared() > 39000f);
+            if (smash)
+            {
+                context.Score += 100;
+                SpawnHitParticles(context, rival.Position, Color.OrangeRed);
+                rival.OnDamage(9999f, context);
+                continue;
+            }
+
+            if (player.GraceTime <= 0 && player.DashTime <= 0 && player.InvincibilityTime <= 0)
+                HurtPlayer(context, player, rival.ContactDamage);
+
+            if (dist > 0.01f)
+            {
+                var knockbackDir = (player.Position - rival.Position) / dist;
+                player.Velocity += knockbackDir * 200f;
             }
         }
 
         if (context.BossEntity is { } boss && boss.IsActive)
         {
-            if (Vector2.Distance(player.Position, boss.Position) < (player.Bounds.Width + boss.Bounds.Width) / 2f)
+            float bossDist = Vector2.Distance(player.Position, boss.Position);
+            float bossReach = (player.Bounds.Width + boss.Bounds.Width) / 2f;
+            if (bossDist < bossReach)
             {
-                if (player.GraceTime <= 0 && player.DashTime <= 0 && player.InvincibilityTime <= 0)
+                // Old rule: dashing into the boss wounds it (+points, shake);
+                // otherwise contact hurts the player.
+                if (player.DashTime > 0 && player.GraceTime <= 0)
                 {
-                    player.OnDamage(boss.ContactDamage, context);
-                    player.GraceTime = 1f;
-                    player.InvincibilityTime = 0.5f;
-                    context.TriggerScreenShake(12f, 0.3f);
-                    SpawnHitParticles(context, player.Position, Color.Red);
+                    boss.OnDamage(25f, context);
+                    context.Score += boss.Health <= 0 ? 500 : 150;
+                    player.GraceTime = 0.35f;
+                    context.TriggerScreenShake(10f, 0.25f);
+                    SpawnHitParticles(context, boss.Position, Color.Gold);
+                    if (boss.Health <= 0) { context.BossActive = false; boss.IsActive = false; }
                 }
+                else if (player.GraceTime <= 0 && player.DashTime <= 0 && player.InvincibilityTime <= 0)
+                {
+                    HurtPlayer(context, player, boss.ContactDamage);
+                }
+            }
+        }
+
+        // Part pickups: collect on touch (score), like the old game.
+        foreach (var part in context.Entities.OfType<PartEntity>().Where(p => p.IsActive))
+        {
+            if (Vector2.Distance(player.Position, part.Position) < 30f)
+            {
+                context.Score += 50;
+                part.IsActive = false;
+                SpawnHitParticles(context, part.Position, Color.Gold);
             }
         }
 
@@ -179,7 +209,16 @@ public sealed class PhysicsSystem : ISystem
         }
     }
 
-    private void SpawnHitParticles(GameContext context, Vector2 pos, Color color)
+    private static void HurtPlayer(GameContext context, PlayerEntity player, float damage)
+    {
+        player.OnDamage(damage, context);
+        player.GraceTime = 1f;
+        player.InvincibilityTime = 0.5f;
+        context.TriggerScreenShake(8f, 0.2f);
+        SpawnHitParticles(context, player.Position, Color.Red);
+    }
+
+    private static void SpawnHitParticles(GameContext context, Vector2 pos, Color color)
     {
         for (int i = 0; i < 8; i++)
         {

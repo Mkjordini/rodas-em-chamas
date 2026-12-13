@@ -13,9 +13,17 @@ public sealed class InputSystem : ISystem
     {
         context.CurrentKeyboard = Keyboard.GetState();
         context.CurrentGamepad = GamePad.GetState(PlayerIndex.One);
+        context.CurrentMouse = Mouse.GetState();
 
-        // Global escape handling
-        if (context.IsKeyPressed(Keys.Escape) || context.IsButtonPressed(Buttons.Back))
+        // Global keys (old menu): F11 fullscreen, M mute.
+        if (context.IsKeyPressed(Keys.F11) || context.IsButtonPressed(Buttons.Back))
+            context.ToggleFullScreen?.Invoke();
+        if (context.IsKeyPressed(Keys.M))
+            context.SoundMuted = !context.SoundMuted;
+
+        // Global escape handling (menu pages handle their own Esc/B below)
+        if ((context.State is GameState.Playing or GameState.Garage or GameState.Credits)
+            && (context.IsKeyPressed(Keys.Escape) || context.IsButtonPressed(Buttons.Start)))
         {
             HandleEscape(context);
         }
@@ -52,7 +60,12 @@ public sealed class InputSystem : ISystem
 
         context.PreviousKeyboard = context.CurrentKeyboard;
         context.PreviousGamepad = context.CurrentGamepad;
+        context.PreviousMouse = context.CurrentMouse;
     }
+
+    private static Rectangle MenuRow(int row) => new(240, 216 + row * 42, 480, 34);
+    private static readonly Rectangle ControlsBack = new(240, 434, 480, 37);
+    private static int MenuItemCount(GameContext context) => context.State == GameState.Paused ? 5 : 6;
 
     private void HandleEscape(GameContext context)
     {
@@ -60,66 +73,94 @@ public sealed class InputSystem : ISystem
         {
             case GameState.Playing:
                 context.State = GameState.Paused;
-                break;
-            case GameState.Paused:
-                context.State = GameState.Playing;
+                context.MenuSelection = 0;
                 break;
             case GameState.Garage:
                 context.State = GameState.MainMenu;
                 break;
-            case GameState.Settings:
             case GameState.Credits:
                 context.State = GameState.MainMenu;
-                break;
-            case GameState.MainMenu:
-                // Could show quit confirmation
                 break;
         }
     }
 
+    // Old menu behavior: keyboard/gamepad navigation + mouse hover/click.
     private void UpdateMainMenu(GameContext context)
     {
-        bool up = context.IsKeyPressed(Keys.Up) || context.IsKeyPressed(Keys.W) || context.IsButtonPressed(Buttons.DPadUp)
-            || (context.GetGamepadLeftStick().Y > 0.5f && context.PreviousGamepad.ThumbSticks.Left.Y <= 0.5f);
-        bool down = context.IsKeyPressed(Keys.Down) || context.IsKeyPressed(Keys.S) || context.IsButtonPressed(Buttons.DPadDown)
-            || (context.GetGamepadLeftStick().Y < -0.5f && context.PreviousGamepad.ThumbSticks.Left.Y >= -0.5f);
-        if (up) context.MenuSelection = (context.MenuSelection + 3) % 4;
-        if (down) context.MenuSelection = (context.MenuSelection + 1) % 4;
+        bool back = context.IsKeyPressed(Keys.Escape) || context.IsButtonPressed(Buttons.B);
+        bool confirm = context.IsKeyPressed(Keys.Enter) || context.IsButtonPressed(Buttons.A);
+        bool click = context.CurrentMouse.LeftButton == ButtonState.Pressed
+            && context.PreviousMouse.LeftButton == ButtonState.Released;
+        bool moved = context.CurrentMouse.Position != context.PreviousMouse.Position;
+        int count = MenuItemCount(context);
 
-        // Direct shortcuts kept from the original menu.
-        if (context.IsKeyPressed(Keys.C)) context.MenuSelection = 3;
-        else if (context.IsKeyPressed(Keys.G)) context.MenuSelection = 1;
-
-        if (context.IsKeyPressed(Keys.Enter) || context.IsButtonPressed(Buttons.A) || context.IsButtonPressed(Buttons.Start))
+        if (back)
         {
-            context.State = context.MenuSelection switch
-            {
-                0 => GameState.Garage, // Jogar opens the garage first (chair pick)
-                2 => GameState.Settings,
-                3 => GameState.Credits,
-                _ => GameState.Garage
-            };
+            // Esc/B on the main menu does nothing (as in the original); the
+            // pause page handles Esc inside UpdatePausedMenu.
+        }
+
+        bool shift = context.IsKeyDown(Keys.LeftShift) || context.IsKeyDown(Keys.RightShift);
+        bool tab = context.IsKeyPressed(Keys.Tab);
+        if (context.IsKeyPressed(Keys.Up) || context.IsKeyPressed(Keys.W) || context.IsButtonPressed(Buttons.DPadUp) || (tab && shift))
+            context.MenuSelection = (context.MenuSelection + count - 1) % count;
+        if (context.IsKeyPressed(Keys.Down) || context.IsKeyPressed(Keys.S) || context.IsButtonPressed(Buttons.DPadDown) || (tab && !shift))
+            context.MenuSelection = (context.MenuSelection + 1) % count;
+
+        int hover = -1;
+        for (int i = 0; i < count; i++)
+            if (MenuRow(i).Contains(context.CurrentMouse.Position)) hover = i;
+
+        if ((moved || click) && hover >= 0) context.MenuSelection = hover;
+        if (!confirm && !(click && hover >= 0)) return;
+
+        ActivateMenuItem(context, context.MenuSelection);
+    }
+
+    private void ActivateMenuItem(GameContext context, int index)
+    {
+        bool paused = context.State == GameState.Paused;
+        int action = paused && index > 0 ? index + 1 : index;
+        switch (action)
+        {
+            case 0: // Jogar / Continuar
+                if (!paused)
+                {
+                    if (!context.Progression.IsChairUnlocked(context.SelectedChair))
+                        context.SelectedChair = ChairType.Common;
+                    StartRun(context);
+                }
+                else context.State = GameState.Playing;
+                break;
+            case 1: // Garagem / (pause page has no entry here)
+                if (!paused) context.State = GameState.Garage;
+                break;
+            case 2: // Controles
+                context.ControlsFromPause = paused;
+                context.State = GameState.Settings;
+                break;
+            case 3: // Som
+                context.SoundMuted = !context.SoundMuted;
+                break;
+            case 4: // Tela cheia
+                context.ToggleFullScreen?.Invoke();
+                break;
+            case 5: // Sair
+                context.Progression.Save();
+                context.RequestQuit?.Invoke();
+                break;
         }
     }
 
     private void UpdatePausedInput(GameContext context)
     {
-        if (context.IsKeyPressed(Keys.S))
+        // Pause page shares the main-menu navigation; Esc/Start resumes.
+        if (context.IsKeyPressed(Keys.Escape) || context.IsButtonPressed(Buttons.Start))
         {
-            context.State = GameState.Settings;
+            context.State = GameState.Playing;
+            return;
         }
-        else if (context.IsKeyPressed(Keys.M) || context.IsKeyPressed(Keys.Enter))
-        {
-            context.State = GameState.Garage;
-            context.BossActive = false;
-            context.BossEntity = null;
-            context.Entities.Clear();
-        }
-        else if (context.IsKeyPressed(Keys.Q))
-        {
-            // Quit handled by Game.Exit via sentinel state check in ArcadeGame
-            context.State = GameState.MainMenu;
-        }
+        UpdateMainMenu(context);
     }
 
     private void UpdateGarage(GameContext context)
@@ -173,9 +214,15 @@ public sealed class InputSystem : ISystem
 
         context.EquippedParts.Clear();
         context.ActiveSynergy = SynergyType.None;
+        context.BossActive = false;
+        context.BossEntity = null;
         context.Entities.Clear();
+        context.EntitiesToAdd.Clear();
+        context.EntitiesToRemove.Clear();
         context.Obstacles.Clear();
         context.Particles.Clear();
+        context.RewardChoice = -1;
+        context.RewardOffers = Array.Empty<Part>();
 
         // Create player entity
         var player = new Entities.PlayerEntity
@@ -416,6 +463,13 @@ public sealed class InputSystem : ISystem
             else
             {
                 context.CurrentStage++;
+                // Small repair between stages so late-game isn't a death spiral.
+                context.Shield = Math.Min(context.MaxShield, context.Shield + 25f);
+                if (context.Entities.OfType<Entities.PlayerEntity>().FirstOrDefault() is { } pl)
+                {
+                    pl.Position = new Vector2(480, 270);
+                    pl.Velocity = Vector2.Zero;
+                }
                 context.State = GameState.Playing;
                 GenerateArena(context);
             }
@@ -434,19 +488,22 @@ public sealed class InputSystem : ISystem
         {
             context.State = GameState.Garage;
         }
-    }
-
-    private void UpdateSettings(GameContext context)
-    {
-        // Handled by UI
-    }
-
-    private void UpdateCredits(GameContext context)
-    {
-        if (context.IsKeyPressed(Keys.Escape) || context.IsButtonPressed(Buttons.Back) ||
-            context.IsKeyPressed(Keys.Enter) || context.IsButtonPressed(Buttons.A))
+        else if (context.IsKeyPressed(Keys.Escape))
         {
             context.State = GameState.MainMenu;
         }
     }
+
+    private void UpdateSettings(GameContext context)
+    {
+        // Controls page inside the menu panel: Enter/Esc/B or clicking VOLTAR returns.
+        bool back = context.IsKeyPressed(Keys.Escape) || context.IsButtonPressed(Buttons.B);
+        bool confirm = context.IsKeyPressed(Keys.Enter) || context.IsButtonPressed(Buttons.A);
+        bool click = context.CurrentMouse.LeftButton == ButtonState.Pressed
+            && context.PreviousMouse.LeftButton == ButtonState.Released;
+        if (back || confirm || (click && ControlsBack.Contains(context.CurrentMouse.Position)))
+            context.State = context.ControlsFromPause ? GameState.Paused : GameState.MainMenu;
+    }
+
+    private void UpdateCredits(GameContext context) => UpdateSettings(context);
 }

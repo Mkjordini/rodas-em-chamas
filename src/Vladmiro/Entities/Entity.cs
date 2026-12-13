@@ -150,13 +150,9 @@ public sealed class RivalEntity : Entity
             }
             else
             {
+                // Stop here; contact damage/smash is resolved centrally in
+                // PhysicsSystem.HandleCollisions (single source of truth).
                 Velocity = Vector2.Zero;
-                if (player.GraceTime <= 0 && player.DashTime <= 0 && player.InvincibilityTime <= 0)
-                {
-                    player.OnDamage(ContactDamage, context);
-                    player.GraceTime = 1f;
-                    player.InvincibilityTime = 0.5f;
-                }
             }
         }
     }
@@ -210,16 +206,7 @@ public sealed class BossEntity : Entity
         // Pattern behavior
         CurrentPattern?.Update(this, context, dt);
 
-        // Damage player on contact
-        if (context.Entities.OfType<PlayerEntity>().FirstOrDefault() is { } player)
-        {
-            if (Vector2.Distance(Position, player.Position) < 35 && player.GraceTime <= 0 && player.DashTime <= 0)
-            {
-                player.OnDamage(ContactDamage, context);
-                player.GraceTime = 1f;
-                player.InvincibilityTime = 0.5f;
-            }
-        }
+        // Contact damage is resolved centrally in PhysicsSystem.HandleCollisions.
     }
 
     private void SwitchPattern(GameContext context)
@@ -254,28 +241,13 @@ public sealed class PartEntity : Entity
         base.Update(context, dt);
 
         BobOffset += dt * BobSpeed;
-        Position = new Vector2(Position.X, Position.Y + MathF.Sin(BobOffset) * BobAmplitude * dt * 10);
-
-        // Check collection
-        if (context.Entities.OfType<PlayerEntity>().FirstOrDefault() is { } player)
-        {
-            if (Vector2.Distance(Position, player.Position) < 22)
-            {
-                OnCollected(player, context);
-            }
-        }
+        // Small bob around the spawn point (store it once, avoid drift).
+        _spawnY ??= Position.Y;
+        Position = new Vector2(Position.X, _spawnY.Value + MathF.Sin(BobOffset) * BobAmplitude);
+        // Collection is resolved centrally in PhysicsSystem.HandleCollisions.
     }
 
-    private void OnCollected(PlayerEntity player, GameContext context)
-    {
-        context.Score++;
-        context.AddEntity(new CollectEffectEntity(Position, PartData));
-        IsActive = false;
-
-        // Play collect sound
-        if (context.LogAction != null)
-            context.LogAction($"Collected {PartData.Name}");
-    }
+    private float? _spawnY;
 }
 
 public sealed class ObstacleEntity : Entity

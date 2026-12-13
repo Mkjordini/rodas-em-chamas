@@ -69,11 +69,9 @@ public sealed class RenderingSystem : ISystem
             case GameState.Victory:
                 DrawVictory(context, batch);
                 break;
-            case GameState.Settings:
-                DrawSettings(context, batch);
-                break;
+            case GameState.Settings: // controls page, inside the menu panel
             case GameState.Credits:
-                DrawCredits(context, batch);
+                DrawMenuPage(context, batch, paused: false);
                 break;
         }
 
@@ -88,121 +86,150 @@ public sealed class RenderingSystem : ISystem
         return Matrix.CreateTranslation(offset.X, offset.Y, 0);
     }
 
-    // Main menu — port of the CSS menu (browser-test): flame-gradient title,
-    // rising embers, floating hero sprite and bordered menu buttons.
-    private static readonly string[] MenuLabels = { "JOGAR", "GARAGEM", "COMO JOGAR", "CREDITOS" };
-    private static readonly string[] MenuHints =
-    {
-        "ENTER: ir para a garagem e comecar a corrida",
-        "ENTER: trocar de cadeira / desbloquear",
-        "ENTER: controles e objetivos",
-        "ENTER: ficha tecnica do jogo"
-    };
+    // Main/pause menu — restored from the original ArcadeMenu.cs (metal panel,
+    // asphalt grid + tracks, gear counter, layered buttons, controls page).
+    private static readonly Color Asphalt = new(24, 26, 31);
+    private static readonly Color Metal = new(74, 80, 96);
+    private static readonly Color Flame = new(255, 94, 26);
+    private static readonly Color Gold = new(255, 184, 0);
+    private static readonly Color MutedText = new(152, 159, 175);
+    private static readonly Rectangle ControlsBack = new(240, 434, 480, 37);
+    private static readonly (string Action, string Keyboard, string Pad)[] Bindings =
+    [
+        ("Mover", "WASD / Setas", "Analogico"),
+        ("Derrapar", "Shift", "LB / L1"),
+        ("Impulso", "Espaco / Ctrl D", "RB / R1"),
+        ("Recompensa", "1 / 2 / 3", "X / A / B"),
+        ("Pausar", "Esc", "Start")
+    ];
 
-    private void DrawMainMenu(GameContext context, SpriteBatch batch)
+    private static Rectangle MenuRow(int row) => new(240, 216 + row * 42, 480, 34);
+    private static int MenuCount(GameContext context) => context.State == GameState.Paused ? 5 : 6;
+
+    private void Box(SpriteBatch batch, Texture2D pixel, int x, int y, int w, int h, Color color)
+        => batch.Draw(pixel, new Rectangle(x, y, w, h), color);
+
+    private static void Text(DebugTextFont font, SpriteBatch batch, string text, int x, int y, Color color)
+        => font.DrawString(batch, text, new Vector2(x, y), color);
+
+    private static string[] MenuLabelsFor(GameContext context)
+    {
+        string sound = context.SoundMuted ? "SOM: DESLIGADO" : "SOM: LIGADO";
+        string screen = context.IsFullScreen ? "MODO JANELA [F11]" : "TELA CHEIA [F11]";
+        return context.State == GameState.Paused
+            ? new[] { "CONTINUAR", "CONTROLES", sound, screen, "SAIR DO JOGO" }
+            : new[] { "JOGAR", "GARAGEM", "CONTROLES", sound, screen, "SAIR DO JOGO" };
+    }
+
+    private void DrawMainMenu(GameContext context, SpriteBatch batch) => DrawMenuPage(context, batch, paused: false);
+
+    private void DrawMenuPage(GameContext context, SpriteBatch batch, bool paused)
     {
         var pixel = context.PixelTexture;
-        float t = _animationClock;
+        if (!context.Fonts.TryGetValue("normal", out var font)) return;
 
-        // Background: dark blue with a warm glow at the top and cool glow at the bottom.
-        batch.Draw(pixel, new Rectangle(0, 0, 960, 540), new Color(11, 14, 26));
-        for (int i = 0; i < 22; i++)
+        Box(batch, pixel, 0, 0, 960, 540, Asphalt);
+        var grid = new Color(33, 35, 41);
+        for (int x = 0; x < 960; x += 40) Box(batch, pixel, x, 0, 1, 540, grid);
+        for (int y = 0; y < 540; y += 40) Box(batch, pixel, 0, y, 960, 1, grid);
+        var track = new Color(14, 15, 18) * .7f;
+        for (int x = -260; x < 1000; x += 202)
         {
-            float a = 1f - i / 22f;
-            batch.Draw(pixel, new Rectangle(0, i * 8, 960, 8), new Color(255, 106, 0) * (0.028f * a));
-            batch.Draw(pixel, new Rectangle(0, 540 - (i + 1) * 8, 960, 8), new Color(38, 198, 218) * (0.022f * a));
+            var origin = new Vector2(x, 540);
+            batch.Draw(pixel, origin, null, track, -.44f, Vector2.Zero, new Vector2(680, 12), 0, 0);
+            batch.Draw(pixel, origin + new Vector2(15, 22), null, track, -.44f, Vector2.Zero, new Vector2(680, 12), 0, 0);
         }
 
-        DrawEmbers(context, batch, t);
+        Box(batch, pixel, 191, 16, 578, 512, new Color(12, 13, 17));
+        Box(batch, pixel, 197, 21, 566, 498, Metal);
+        Box(batch, pixel, 201, 25, 558, 490, new Color(34, 37, 45));
+        Box(batch, pixel, 219, 61, 522, 1, Metal);
+        DrawMenuGear(batch, pixel, new Vector2(240, 44));
+        Text(font, batch, context.Progression.GoldenGears.ToString(), 261, 34, Gold);
+        Text(font, batch, paused ? "PAUSADO" : "INDIE", paused ? 657 : 679, 34, MutedText);
 
-        // Title: flame gradient (per-glyph lerp gold -> orange).
-        if (context.Fonts.TryGetValue("title", out var titleFont))
+        if (context.State == GameState.Settings)
         {
-            const string line1 = "RODAS EM";
-            const string line2 = "CHAMAS";
-            DrawGradientCentered(titleFont, batch, line1, new Vector2(480, 34), new Color(255, 224, 130), new Color(255, 150, 30), 1.35f);
-            DrawGradientCentered(titleFont, batch, line2, new Vector2(480, 92), new Color(255, 180, 40), new Color(224, 72, 10), 1.35f);
+            DrawControls(batch, pixel, font);
+            return;
         }
 
-        if (context.Fonts.TryGetValue("normal", out var font))
-        {
-            var sub = "A BUSCA PELA RODA ABSOLUTA";
-            font.DrawString(batch, sub, new Vector2(480, 128) - font.MeasureString(sub) / 2, new Color(255, 176, 46));
-        }
+        DrawMenuTitle(font, batch, "RODAS EM", 78, 2, false);
+        DrawMenuTitle(font, batch, "CHAMAS", 112, 3, true);
+        Text(font, batch, "A BUSCA PELA CADEIRA LENDARIA", 480 - "A BUSCA PELA CADEIRA LENDARIA".Length * 11 / 2, 177, Flame);
 
-        // Hero sprite floating above its shadow (falls back to procedural actor).
-        float bob = MathF.Sin(t * 2.2f) * 8f;
-        var heroPos = new Vector2(480, 228 + bob);
-        batch.Draw(pixel, new Rectangle(432, 292, 96, 10), new Color(0, 0, 0) * 0.45f);
-        if (!DrawSprite(context, batch, "jogador_esportiva.png", heroPos, 132f, false))
-            DrawChair(context, batch, ChairType.Sport, heroPos, 84f, false);
+        var labels = MenuLabelsFor(context);
+        for (int i = 0; i < labels.Length; i++)
+            DrawMenuButton(batch, pixel, font, MenuRow(i), labels[i], i == context.MenuSelection, i == 0, i == labels.Length - 1);
 
-        // Menu buttons.
-        if (context.Fonts.TryGetValue("normal", out var btnFont))
-        {
-            for (int i = 0; i < MenuLabels.Length; i++)
-            {
-                bool selected = context.MenuSelection == i;
-                float pulse = selected ? 1f + MathF.Sin(t * 5f) * 0.02f : 1f;
-                var rect = new Rectangle(
-                    (int)(480 - 150 * pulse), (int)(316 + i * 42), (int)(300 * pulse), 34);
-                var fill = i == 0 ? new Color(160, 76, 0) : new Color(22, 28, 56);
-                var border = selected || i == 0 ? new Color(255, 176, 46) : new Color(70, 80, 138);
-
-                batch.Draw(pixel, rect, fill);
-                DrawBorder(batch, pixel, rect, border, 2);
-                if (selected)
-                    DrawBorder(batch, pixel, new Rectangle(rect.X - 3, rect.Y - 3, rect.Width + 6, rect.Height + 6), border * 0.45f, 1);
-
-                var label = MenuLabels[i];
-                var labelPos = new Vector2(rect.X + rect.Width / 2f, rect.Y + rect.Height / 2f) - btnFont.MeasureString(label) / 2;
-                btnFont.DrawString(batch, label, labelPos, selected ? Color.White : Color.White * 0.78f);
-            }
-        }
-
-        // Footer: hint of the selected item + controls reminder.
-        if (context.Fonts.TryGetValue("small", out var small))
-        {
-            var hint = MenuHints[Math.Clamp(context.MenuSelection, 0, MenuHints.Length - 1)];
-            small.DrawString(batch, hint, new Vector2(480, 496) - small.MeasureString(hint) / 2, Color.White * 0.75f);
-            var controls = "SETAS/W|S: navegar  ENTER/A: confirmar  |  WASD mover  Shift drift  Espaco dash  Q habilidade";
-            small.DrawString(batch, controls, new Vector2(480, 518) - small.MeasureString(controls) / 2, Color.Gray * 0.85f);
-        }
+        Box(batch, pixel, 219, 477, 522, 1, Asphalt);
+        Text(font, batch, "[W/S] NAVEGAR", 228, 487, MutedText);
+        Text(font, batch, "[ENTER] CONFIRMAR", 402, 487, MutedText);
+        Text(font, batch, "[M] MUDO", 627, 487, MutedText);
     }
 
-    private void DrawEmbers(GameContext context, SpriteBatch batch, float t)
+    private void DrawControls(SpriteBatch batch, Texture2D pixel, DebugTextFont font)
     {
-        var pixel = context.PixelTexture;
-        var rng = new Random(1234);
-        for (int i = 0; i < 26; i++)
+        Text(font, batch, "CONTROLES", 430, 91, Flame);
+        Text(font, batch, "ACAO", 239, 135, Gold);
+        Text(font, batch, "TECLADO", 425, 135, Gold);
+        Text(font, batch, "CONTROLE", 597, 135, Gold);
+        for (int i = 0; i < Bindings.Length; i++)
         {
-            float x0 = rng.NextSingle() * 960f;
-            float speed = 18f + rng.NextSingle() * 30f;
-            float y = 540f - ((t * speed + rng.NextSingle() * 540f) % 540f);
-            float sway = MathF.Sin(t * 1.7f + i * 1.3f) * 8f;
-            int s = rng.Next(2, 5);
-            var c = i % 3 == 0 ? new Color(255, 215, 106) : i % 3 == 1 ? new Color(255, 140, 20) : new Color(255, 176, 46);
-            batch.Draw(pixel, new Rectangle((int)(x0 + sway), (int)y, s, s), c * 0.7f);
+            int y = 171 + 45 * i;
+            Box(batch, pixel, 230, y - 5, 500, 31, new Color(44, 48, 58));
+            Text(font, batch, Bindings[i].Action, 239, y, Color.White);
+            Text(font, batch, Bindings[i].Keyboard, 425, y, Color.White);
+            Text(font, batch, Bindings[i].Pad, 597, y, Color.White);
         }
+        DrawMenuButton(batch, pixel, font, ControlsBack, "VOLTAR   ENTER / ESC / B", true, false, false);
     }
 
-    private static void DrawGradientCentered(DebugTextFont font, SpriteBatch batch, string text, Vector2 topCenter, Color top, Color bottom, float scale)
+    private void DrawMenuButton(SpriteBatch batch, Texture2D pixel, DebugTextFont font, Rectangle row, string text, bool selected, bool primary, bool danger)
     {
-        var size = font.MeasureString(text) * scale;
-        var pos = topCenter - new Vector2(size.X / 2f, 0);
-        // Shadow pass (offset), then one 1px row per glyph row with its gradient color.
+        int x = row.X + (selected ? 6 : 0);
+        Color focus = danger ? new Color(255, 107, 122) : Gold;
+        Color border = selected ? focus : primary ? Flame : Metal;
+        Color fill = selected ? new Color(56, 61, 74) : primary ? new Color(58, 36, 29) : new Color(44, 48, 58);
+        Box(batch, pixel, x, row.Y + 4, row.Width, row.Height, new Color(17, 19, 23));
+        Box(batch, pixel, x, row.Y, row.Width, row.Height, border);
+        Box(batch, pixel, x + 2, row.Y + 2, row.Width - 4, row.Height - 4, fill);
+        if (selected) Text(font, batch, ">", x + 14, row.Y + 7, focus);
+        Text(font, batch, text, x + 37, row.Y + 7, selected ? focus : Color.White);
+    }
+
+    private void DrawMenuGear(SpriteBatch batch, Texture2D pixel, Vector2 center)
+    {
+        for (int i = 0; i < 8; i++)
+        {
+            float angle = i * MathHelper.TwoPi / 8 + _animationClock;
+            var tooth = center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * 6;
+            Box(batch, pixel, (int)tooth.X - 2, (int)tooth.Y - 2, 4, 4, Gold);
+        }
+        Box(batch, pixel, (int)center.X - 5, (int)center.Y - 5, 10, 10, Gold);
+        Box(batch, pixel, (int)center.X - 2, (int)center.Y - 2, 4, 4, Asphalt);
+    }
+
+    private void DrawMenuTitle(DebugTextFont font, SpriteBatch batch, string title, int y, int scale, bool fiery)
+    {
+        var size = font.MeasureString(title) * scale;
+        var pos = new Vector2((960 - size.X) / 2f, y);
+        if (!fiery)
+        {
+            // Shadow, then solid white.
+            font.DrawString(batch, title, pos + new Vector2(3 * scale, 4 * scale), Color.Black, scale);
+            font.DrawString(batch, title, pos, Color.White, scale);
+            return;
+        }
+        // Fiery title: dark shadow + pulsing flame halo, then per-row gradient.
+        float glow = .32f + .12f * MathF.Sin(_animationClock * 3.5f);
         for (int row = 0; row < 7; row++)
-            font.DrawStringRow(batch, text, pos + new Vector2(2, 2 + row * 8 * scale), row, Color.Black * 0.55f, scale);
+            font.DrawStringRow(batch, title, pos + new Vector2(3 * scale, 4 * scale + row * 8 * scale), row, Color.Black, scale);
         for (int row = 0; row < 7; row++)
-            font.DrawStringRow(batch, text, pos + new Vector2(0, row * 8 * scale), row, Color.Lerp(top, bottom, row / 6f), scale);
-    }
-
-    private static void DrawBorder(SpriteBatch batch, Texture2D pixel, Rectangle rect, Color color, int thickness)
-    {
-        batch.Draw(pixel, new Rectangle(rect.X, rect.Y, rect.Width, thickness), color);
-        batch.Draw(pixel, new Rectangle(rect.X, rect.Bottom - thickness, rect.Width, thickness), color);
-        batch.Draw(pixel, new Rectangle(rect.X, rect.Y, thickness, rect.Height), color);
-        batch.Draw(pixel, new Rectangle(rect.Right - thickness, rect.Y, thickness, rect.Height), color);
+            font.DrawStringRow(batch, title, pos + new Vector2(0, 2 * scale + row * 8 * scale), row, Flame * glow, scale);
+        var top = new Color(255, 240, 65);
+        for (int row = 0; row < 7; row++)
+            font.DrawStringRow(batch, title, pos + new Vector2(0, row * 8 * scale), row, Color.Lerp(top, Flame, row / 6f), scale);
     }
 
     private void DrawGarage(GameContext context, SpriteBatch batch)
@@ -443,24 +470,8 @@ public sealed class RenderingSystem : ISystem
 
     private void DrawPauseOverlay(GameContext context, SpriteBatch batch)
     {
-        batch.Draw(context.PixelTexture, new Rectangle(0, 0, 960, 540), new Color(0, 0, 0, 150));
-
-        var center = new Vector2(480, 270);
-
-        if (context.Fonts.TryGetValue("title", out var titleFont) &&
-            context.Fonts.TryGetValue("normal", out var normalFont))
-        {
-            var title = "PAUSADO";
-            var titleSize = titleFont.MeasureString(title);
-            titleFont.DrawString(batch, title, center - titleSize / 2 + new Vector2(0, -80), Color.White);
-
-            var options = new[] { "Continuar (ESC)", "Configurações (S)", "Menu Principal (M)", "Sair (Q)" };
-            for (int i = 0; i < options.Length; i++)
-            {
-                var optSize = normalFont.MeasureString(options[i]);
-                normalFont.DrawString(batch, options[i], center - optSize / 2 + new Vector2(0, i * 40), Color.White);
-            }
-        }
+        // Same old menu page as the main menu, in pause mode.
+        DrawMenuPage(context, batch, paused: true);
     }
 
     private void DrawGameOver(GameContext context, SpriteBatch batch)
@@ -519,75 +530,6 @@ public sealed class RenderingSystem : ISystem
             var prompt = "ENTER: Voltar à Garagem";
             var promptSize = smallFont.MeasureString(prompt);
             smallFont.DrawString(batch, prompt, center - promptSize / 2 + new Vector2(0, 100), Color.Gray);
-        }
-    }
-
-    private void DrawSettings(GameContext context, SpriteBatch batch)
-    {
-        var center = new Vector2(480, 270);
-
-        if (context.Fonts.TryGetValue("title", out var titleFont) &&
-            context.Fonts.TryGetValue("normal", out var normalFont) &&
-            context.Fonts.TryGetValue("small", out var smallFont))
-        {
-            var title = "CONFIGURAÇÕES";
-            var titleSize = titleFont.MeasureString(title);
-            titleFont.DrawString(batch, title, center - titleSize / 2 + new Vector2(0, -180), Color.White);
-
-            var options = new[]
-            {
-                $"Volume Geral: {(int)(context.MasterVolume * 100)}%",
-                $"Volume SFX: {(int)(context.SfxVolume * 100)}%",
-                $"Volume Música: {(int)(context.MusicVolume * 100)}%",
-                $"Modo Debug: {(context.DebugMode ? "ON" : "OFF")}",
-                "Voltar (ESC)"
-            };
-
-            for (int i = 0; i < options.Length; i++)
-            {
-                var optSize = normalFont.MeasureString(options[i]);
-                normalFont.DrawString(batch, options[i], center - optSize / 2 + new Vector2(0, i * 40 - 60), Color.White);
-            }
-        }
-    }
-
-    private void DrawCredits(GameContext context, SpriteBatch batch)
-    {
-        var center = new Vector2(480, 270);
-
-        if (context.Fonts.TryGetValue("title", out var titleFont) &&
-            context.Fonts.TryGetValue("normal", out var normalFont) &&
-            context.Fonts.TryGetValue("small", out var smallFont))
-        {
-            var title = "CRÉDITOS";
-            var titleSize = titleFont.MeasureString(title);
-            titleFont.DrawString(batch, title, center - titleSize / 2 + new Vector2(0, -200), Color.Gold);
-
-            var credits = new[]
-            {
-                "Desenvolvido por: Mkjordini",
-                "",
-                "Engine: MonoGame 3.8 (.NET 8)",
-                "Arquitetura: sistemas ECS-lite (Input/Physics/Render/Audio)",
-                "Testes: xUnit",
-                "",
-                "Arte: pixel art procedural + atlas opcional (1536x1024)",
-                "Música/SFX: pipeline pronta (assets em desenvolvimento)",
-                "",
-                "Agradecimentos especiais:",
-                "Comunidade MonoGame",
-                "Comunidade Roguelike",
-                "",
-                "ENTER/ESC: Voltar"
-            };
-
-            for (int i = 0; i < credits.Length; i++)
-            {
-                var font = credits[i].StartsWith("Desenvolvido") || credits[i].StartsWith("Agradecimentos") ? normalFont : smallFont;
-                var color = credits[i].StartsWith("Desenvolvido") ? Color.Gold : Color.White;
-                var textSize = font.MeasureString(credits[i]);
-                font.DrawString(batch, credits[i], center - textSize / 2 + new Vector2(0, i * 25 - 150), color);
-            }
         }
     }
 
