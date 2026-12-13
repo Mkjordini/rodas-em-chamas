@@ -20,6 +20,12 @@ public sealed class RenderingSystem : ISystem
     private float _animationClock;
     private readonly Dictionary<string, Texture2D> _uiTextures = new();
 
+    // User-provided character art (Assets/Sprites/*.png, 256x256 transparent).
+    // Loaded per-file; missing files fall back to the procedural actors below.
+    private readonly Dictionary<string, Texture2D> _sprites = new();
+    private static readonly string[] PlayerSpriteByChair =
+        { "jogador_comum.png", null!, "jogador_eletrica.png", "jogador_blindada.png", null!, null!, null! };
+
     public void Update(GameContext context, float dt)
     {
         _animationClock += dt;
@@ -164,10 +170,14 @@ public sealed class RenderingSystem : ISystem
             batch.Draw(context.PixelTexture, obs, Color.DarkSlateGray);
         }
 
-        // Draw entities (sorted by render layer)
+        // Draw entities (sorted by render layer). Player/rivals/boss with
+        // user art use the sprite; everything else keeps its own Draw.
         var entities = context.Entities.Where(e => e.IsVisible).OrderBy(e => e.RenderLayer).ToList();
         foreach (var entity in entities)
         {
+            if (entity is PlayerEntity p && DrawPlayerSprite(context, batch, p)) continue;
+            if (entity is RivalEntity r && DrawRivalSprite(context, batch, r)) continue;
+            if (entity is BossEntity b && DrawBossSprite(context, batch, b)) continue;
             entity.Draw(context, batch);
         }
 
@@ -491,9 +501,66 @@ public sealed class RenderingSystem : ISystem
         }
     }
 
+    private bool DrawSprite(GameContext context, SpriteBatch batch, string? file, Vector2 position, float size, bool flip, Color? tint = null)
+    {
+        if (string.IsNullOrEmpty(file) || !_sprites.TryGetValue(file, out var tex)) return false;
+        var shake = context.GetScreenShakeOffset();
+        var drawPos = position + shake;
+        batch.Draw(tex, drawPos, null, tint ?? Color.White, 0,
+            new Vector2(tex.Width / 2f, tex.Height / 2f),
+            size / Math.Max(tex.Width, tex.Height),
+            flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        return true;
+    }
+
+    private bool DrawPlayerSprite(GameContext context, SpriteBatch batch, PlayerEntity player)
+    {
+        var file = PlayerSpriteByChair[(int)player.ChairType];
+        bool flip = player.Facing.X < 0;
+        // Invincibility blink
+        Color? tint = player.InvincibilityTime > 0 && (int)(_animationClock * 12) % 2 == 0 ? Color.Red * 0.7f : null;
+        return DrawSprite(context, batch, file, player.Position, 64f, flip, tint);
+    }
+
+    private bool DrawRivalSprite(GameContext context, SpriteBatch batch, RivalEntity rival)
+    {
+        string? file = rival.Variant switch
+        {
+            "tandem" => "rival_tandem.png",
+            "scavenger" => "rival_catador.png",
+            _ => rival.Stage switch { 2 => "rival_tandem.png", 1 => "rival_catador.png", _ => null }
+        };
+        bool flip = rival.Velocity.X < 0;
+        return DrawSprite(context, batch, file, rival.Position, 56f, flip);
+    }
+
+    private bool DrawBossSprite(GameContext context, SpriteBatch batch, BossEntity boss)
+    {
+        string? file = context.CurrentStage switch
+        {
+            1 => "boss_entregador.png",
+            3 => "boss_fantasmas.png",
+            4 => "boss_rei.png",
+            _ => null
+        };
+        bool flip = boss.Velocity.X < 0;
+        bool ok = DrawSprite(context, batch, file, boss.Position, 110f, flip);
+        if (!ok) return false;
+        // Phase tint flash
+        if ((int)(_animationClock * 6) % (boss.Phase + 2) == 0)
+        {
+            // subtle pulse overlay (alpha only)
+            DrawSprite(context, batch, file, boss.Position, 112f, flip, new Color(255, 80, 80, 40));
+        }
+        return true;
+    }
+
     private void DrawChair(GameContext context, SpriteBatch batch, ChairType chair, Vector2 position, float size, bool flip)
     {
         int index = (int)chair * 2;
+
+        // User art first (garage preview), procedural below as fallback.
+        if (DrawSprite(context, batch, PlayerSpriteByChair[(int)chair], position, size * 1.6f, flip)) return;
 
         if (_atlas != null)
         {
@@ -557,8 +624,36 @@ public sealed class RenderingSystem : ISystem
             _proceduralActors[n].SetData(data);
         }
 
+        LoadUserSprites(graphics);
+
         // Try load atlas
         LoadAtlas(graphics);
+    }
+
+    private void LoadUserSprites(GraphicsDevice graphics)
+    {
+        string dir = Path.Combine(AppContext.BaseDirectory, "Assets", "Sprites");
+        string[] files =
+        {
+            "jogador_comum.png", "jogador_eletrica.png", "jogador_blindada.png",
+            "rival_tandem.png", "rival_catador.png",
+            "boss_entregador.png", "boss_fantasmas.png", "boss_rei.png"
+        };
+        foreach (var file in files)
+        {
+            string path = Path.Combine(dir, file);
+            if (!File.Exists(path)) continue;
+            try
+            {
+                using var stream = File.OpenRead(path);
+                var tex = Texture2D.FromStream(graphics, stream);
+                _sprites[file] = tex;
+            }
+            catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is NotSupportedException)
+            {
+                Console.Error.WriteLine($"Sprite '{file}' falhou: {ex.Message}");
+            }
+        }
     }
 
     private void LoadAtlas(GraphicsDevice graphics)
