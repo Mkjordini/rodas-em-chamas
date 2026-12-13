@@ -1,0 +1,30 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Publish win-x64 (self-contained)
+        run: >-
+          dotnet publish src/Vladmiro/Vladmiro.csproj
+          --configuration Release
+          --runtime win-x64
+          --self-contained true
+          --output artifacts/win-x64
+      - name: Zip release package
+        shell: pwsh
+        run: Compress-Archive -Path artifacts/win-x64/* -DestinationPath RodasEmChamas-${{ github.ref_name }}-win-x64.zip
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: RodasEmChamas-${{ github.ref_name }}-win-x64.zip
+          generate_release_notes: true

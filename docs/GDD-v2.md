@@ -27,3 +27,9 @@ MonoGame para ação em tempo real; GoRogue para mapas e navegação; SadConsole
 MVP: uma cadeira, drift/dash, um bioma, cinco rivais, quinze peças, cinco sinergias, um chefe, garagem e salvamento. Depois expandir para sete cadeiras, quatro biomas, 150 peças e 50 sinergias. Metas sujeitas a testes.
 
 Estado: especificação; o protótipo existente é por turnos. A migração para tempo real e a integração das bibliotecas ainda precisam ser implementadas e verificadas.
+
+## Estado da implementação (2026-12-13)
+- Tempo real implementado (MonoGame): Input/Physics/Rendering/Audio em sistemas separados; drift/dash com fricção independente de FPS; gamepad.
+- Conteúdo: 7 cadeiras, 24 peças (8 slots), 8 sinergias funcionais, 4 biomas, chefe final em 3 fases.
+- Testes xUnit cobrindo catálogo/sinergias/progressão; CI multiplataforma + release por tag.
+- Pendente: assets de áudio, integração SadConsole/GoRogue, remap de controles, localização.

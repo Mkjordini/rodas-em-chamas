@@ -1,0 +1,597 @@
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Graphics;
+using System.IO;
+using Vladmiro.Core;
+using Vladmiro.Entities;
+using Vladmiro.Content;
+
+namespace Vladmiro.Systems;
+
+public sealed class RenderingSystem : ISystem
+{
+    public int Priority => 10;
+
+    private Texture2D[] _proceduralActors = null!;
+    private Texture2D? _atlas;
+    private Rectangle[] _playerFrames = Array.Empty<Rectangle>();
+    private Rectangle[] _rivalFrames = Array.Empty<Rectangle>();
+    private Rectangle[] _bossFrames = Array.Empty<Rectangle>();
+    private Rectangle[] _chairFrames = Array.Empty<Rectangle>();
+    private float _animationClock;
+    private readonly Dictionary<string, Texture2D> _uiTextures = new();
+
+    public void Update(GameContext context, float dt)
+    {
+        _animationClock += dt;
+
+        // Update screen shake
+        context.ApplyScreenShake(dt);
+    }
+
+    public void Draw(GameContext context, SpriteBatch batch)
+    {
+        batch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: GetScreenShakeMatrix(context));
+
+        GraphicsDevice graphics = context.GraphicsDevice;
+        graphics.Clear(new Color(20, 22, 30));
+
+        switch (context.State)
+        {
+            case GameState.MainMenu:
+                DrawMainMenu(context, batch);
+                break;
+            case GameState.Garage:
+                DrawGarage(context, batch);
+                break;
+            case GameState.Playing:
+                DrawGameplay(context, batch);
+                break;
+            case GameState.Reward:
+                DrawReward(context, batch);
+                break;
+            case GameState.Paused:
+                DrawGameplay(context, batch);
+                DrawPauseOverlay(context, batch);
+                break;
+            case GameState.GameOver:
+                DrawGameplay(context, batch);
+                DrawGameOver(context, batch);
+                break;
+            case GameState.Victory:
+                DrawVictory(context, batch);
+                break;
+            case GameState.Settings:
+                DrawSettings(context, batch);
+                break;
+            case GameState.Credits:
+                DrawCredits(context, batch);
+                break;
+        }
+
+        batch.End();
+    }
+
+    private Matrix GetScreenShakeMatrix(GameContext context)
+    {
+        if (context.ScreenShakeTime <= 0) return Matrix.Identity;
+
+        var offset = context.GetScreenShakeOffset();
+        return Matrix.CreateTranslation(offset.X, offset.Y, 0);
+    }
+
+    private void DrawMainMenu(GameContext context, SpriteBatch batch)
+    {
+        var center = new Vector2(480, 270);
+
+        // Title
+        if (context.Fonts.TryGetValue("title", out var titleFont))
+        {
+            var title = "RODAS EM CHAMAS";
+            var titleSize = titleFont.MeasureString(title);
+            titleFont.DrawString(batch, title, center - titleSize / 2 + new Vector2(2, 2), Color.Black * 0.5f);
+            titleFont.DrawString(batch, title, center - titleSize / 2, Color.Gold);
+        }
+
+        // Subtitle
+        if (context.Fonts.TryGetValue("normal", out var font))
+        {
+            var subtitle = "Um roguelike de ação sobre rodas";
+            var subSize = font.MeasureString(subtitle);
+            font.DrawString(batch, subtitle, center + new Vector2(0, 60) - subSize / 2, Color.White * 0.8f);
+
+            var prompt = "Pressione ENTER para começar";
+            var promptSize = font.MeasureString(prompt);
+            font.DrawString(batch, prompt, center + new Vector2(0, 120) - promptSize / 2, Color.White * 0.6f);
+
+            var controls = "WASD / Setas: Mover  |  Shift: Drift  |  Espaço: Dash  |  Q: Habilidade";
+            var ctrlSize = font.MeasureString(controls);
+            font.DrawString(batch, controls, center + new Vector2(0, 200) - ctrlSize / 2, Color.Gray);
+        }
+    }
+
+    private void DrawGarage(GameContext context, SpriteBatch batch)
+    {
+        var center = new Vector2(480, 270);
+
+        // Background chair
+        DrawChair(context, batch, context.SelectedChair, center, 112f, false);
+
+        // Chair info
+        if (context.Fonts.TryGetValue("normal", out var font) && context.Fonts.TryGetValue("small", out var smallFont))
+        {
+            var name = GameContent.ChairNames[(int)context.SelectedChair];
+            var desc = GameContent.ChairDescriptions[(int)context.SelectedChair];
+            var unlocked = context.Progression.IsChairUnlocked(context.SelectedChair);
+            var cost = GameContent.ChairUnlockCosts[(int)context.SelectedChair];
+
+            // Name
+            var nameSize = font.MeasureString(name);
+            font.DrawString(batch, name, center + new Vector2(0, -150) - nameSize / 2, Color.White);
+
+            // Status
+            string status = unlocked ? "DESBLOQUEADA" : $"BLOQUEADA - {cost} Engrenagens Douradas";
+            var statusColor = unlocked ? Color.LimeGreen : Color.Orange;
+            var statusSize = smallFont.MeasureString(status);
+            smallFont.DrawString(batch, status, center + new Vector2(0, -100) - statusSize / 2, statusColor);
+
+            // Description
+            var descSize = smallFont.MeasureString(desc);
+            smallFont.DrawString(batch, desc, center + new Vector2(0, -70) - descSize / 2, Color.Gray);
+
+            // Stats
+            var stats = GameContent.ChairStats[(int)context.SelectedChair];
+            var statsText = $"Velocidade: {stats.Speed:0}  Aceleração: {stats.Acceleration:0}  Integridade: {stats.Integrity:0}  Recarga Dash: {stats.DashRecharge:0.1f}s";
+            var statsSize = smallFont.MeasureString(statsText);
+            smallFont.DrawString(batch, statsText, center + new Vector2(0, -20) - statsSize / 2, Color.White * 0.8f);
+
+            // Controls
+            var controls = "◄ ► : Trocar cadeira  |  ENTER: Iniciar corrida  |  U: Desbloquear (debug)  |  ESC: Menu";
+            var ctrlSize = smallFont.MeasureString(controls);
+            smallFont.DrawString(batch, controls, center + new Vector2(0, 100) - ctrlSize / 2, Color.Gray);
+
+            // Currency
+            var currency = $"Engrenagens Douradas: {context.Progression.GoldenGears}  |  Vitórias: {context.Progression.Victories}  |  Runs: {context.Progression.Runs}";
+            var currSize = smallFont.MeasureString(currency);
+            smallFont.DrawString(batch, currency, center + new Vector2(0, 140) - currSize / 2, Color.Gold);
+        }
+    }
+
+    private void DrawGameplay(GameContext context, SpriteBatch batch)
+    {
+        // Draw obstacles
+        foreach (var obs in context.Obstacles)
+        {
+            batch.Draw(context.PixelTexture, obs, Color.DarkSlateGray);
+        }
+
+        // Draw entities (sorted by render layer)
+        var entities = context.Entities.Where(e => e.IsVisible).OrderBy(e => e.RenderLayer).ToList();
+        foreach (var entity in entities)
+        {
+            entity.Draw(context, batch);
+        }
+
+        // Draw particles
+        foreach (var particle in context.Particles)
+        {
+            if (particle.IsActive)
+            {
+                particle.Draw(context, batch);
+            }
+        }
+
+        // Draw boss health bar
+        if (context.BossEntity is { } boss && boss.IsActive && context.Fonts.TryGetValue("small", out var smallFont))
+        {
+            var barWidth = 300;
+            var barHeight = 8;
+            var barX = 480 - barWidth / 2;
+            var barY = 40;
+
+            // Background
+            batch.Draw(context.PixelTexture, new Rectangle(barX, barY, barWidth, barHeight), Color.DarkRed);
+
+            // Health
+            var healthWidth = (int)(barWidth * Math.Clamp(boss.Health / boss.MaxHealth, 0, 1));
+            batch.Draw(context.PixelTexture, new Rectangle(barX, barY, healthWidth, barHeight), Color.Red);
+
+            // Boss name
+            var bossName = GameContent.Biomes[3].BossId.Replace("boss_", "").Replace("_", " ");
+            var nameSize = smallFont.MeasureString(bossName);
+            smallFont.DrawString(batch, bossName, new Vector2(480 - nameSize.X / 2, barY - 20), Color.White);
+        }
+
+        // Draw UI
+        DrawGameplayUI(context, batch);
+    }
+
+    private void DrawGameplayUI(GameContext context, SpriteBatch batch)
+    {
+        if (!context.Fonts.TryGetValue("small", out var smallFont) ||
+            !context.Fonts.TryGetValue("normal", out var normalFont)) return;
+
+        // Shield bar
+        var shieldWidth = 200;
+        var shieldHeight = 8;
+        var shieldX = 12;
+        var shieldY = 12;
+
+        batch.Draw(context.PixelTexture, new Rectangle(shieldX, shieldY, shieldWidth, shieldHeight), Color.DarkGreen);
+        var healthWidth = (int)(shieldWidth * Math.Clamp(context.Shield / context.MaxShield, 0, 1));
+        batch.Draw(context.PixelTexture, new Rectangle(shieldX, shieldY, healthWidth, shieldHeight), Color.LimeGreen);
+
+        // Shield text
+        var shieldText = $"Integridade: {context.Shield:0}/{context.MaxShield:0}";
+        smallFont.DrawString(batch, shieldText, new Vector2(shieldX, shieldY + 12), Color.White);
+
+        // Score
+        var scoreText = $"Parafusos: {context.Score}";
+        smallFont.DrawString(batch, scoreText, new Vector2(shieldX, shieldY + 30), Color.Gold);
+
+        // Stage/Biome
+        var biome = GameContent.Biomes[context.CurrentStage - 1];
+        var stageText = $"{biome.Name} - Estágio {context.CurrentStage}/4";
+        var stageSize = normalFont.MeasureString(stageText);
+        normalFont.DrawString(batch, stageText, new Vector2(480 - stageSize.X / 2, 12), Color.White);
+
+        // Boss phase
+        if (context.BossActive && context.BossEntity != null)
+        {
+            var phaseText = $"Chefe - Fase {context.BossEntity.Phase}/{context.BossEntity.MaxPhases}";
+            var phaseSize = smallFont.MeasureString(phaseText);
+            smallFont.DrawString(batch, phaseText, new Vector2(480 - phaseSize.X / 2, 36), Color.Orange);
+        }
+
+        // Active synergy
+        if (context.Entities.OfType<PlayerEntity>().FirstOrDefault() is { } player && player.ActiveSynergy != SynergyType.None)
+        {
+            var synergyName = GameContent.Synergies.First(s => s.Type == player.ActiveSynergy).Name;
+            var synergyText = $"SINERGIA: {synergyName}";
+            var synergySize = smallFont.MeasureString(synergyText);
+            smallFont.DrawString(batch, synergyText, new Vector2(480 - synergySize.X / 2, 60), Color.Cyan);
+        }
+
+        // Controls hint
+        var hintText = "WASD: Mover  |  Shift: Drift  |  Espaço: Dash  |  Q: Habilidade  |  ESC: Pausar";
+        var hintSize = smallFont.MeasureString(hintText);
+        smallFont.DrawString(batch, hintText, new Vector2(480 - hintSize.X / 2, 510), Color.Gray * 0.7f);
+
+        // Equipped parts
+        DrawEquippedParts(context, batch, smallFont);
+    }
+
+    private void DrawEquippedParts(GameContext context, SpriteBatch batch, DebugTextFont font)
+    {
+        var startX = 750;
+        var startY = 12;
+        var spacing = 22;
+
+        int i = 0;
+        foreach (var kvp in context.EquippedParts)
+        {
+            var part = kvp.Value;
+            var text = $"{part.Slot}: {part.Name}";
+            var color = part.Rarity switch
+            {
+                1 => Color.White,
+                2 => Color.Cyan,
+                3 => Color.Gold,
+                _ => Color.White
+            };
+            font.DrawString(batch, text, new Vector2(startX, startY + i * spacing), color);
+            i++;
+        }
+    }
+
+    private void DrawReward(GameContext context, SpriteBatch batch)
+    {
+        DrawGameplay(context, batch);
+
+        // Overlay
+        batch.Draw(context.PixelTexture, new Rectangle(0, 0, 960, 540), new Color(0, 0, 0, 180));
+
+        var center = new Vector2(480, 270);
+
+        if (context.Fonts.TryGetValue("title", out var titleFont) &&
+            context.Fonts.TryGetValue("normal", out var normalFont) &&
+            context.Fonts.TryGetValue("small", out var smallFont))
+        {
+            var title = "ESCOLHA SUA RECOMPENSA";
+            var titleSize = titleFont.MeasureString(title);
+            titleFont.DrawString(batch, title, center - titleSize / 2 + new Vector2(0, -150), Color.Gold);
+
+            for (int i = 0; i < context.RewardOffers.Length; i++)
+            {
+                var part = context.RewardOffers[i];
+                var y = center.Y - 50 + i * 80;
+
+                // Selection highlight
+                if (i == context.RewardChoice)
+                {
+                    batch.Draw(context.PixelTexture, new Rectangle(200, (int)y - 30, 560, 70), Color.Gold * 0.3f);
+                }
+
+                // Part name and slot
+                var nameText = $"{i + 1}. [{part.Slot}] {part.Name}";
+                var nameSize = normalFont.MeasureString(nameText);
+                normalFont.DrawString(batch, nameText, new Vector2(480 - nameSize.X / 2, y - 25), Color.White);
+
+                // Description
+                var descText = part.Description;
+                var descSize = smallFont.MeasureString(descText);
+                smallFont.DrawString(batch, descText, new Vector2(480 - descSize.X / 2, y + 5), Color.Gray);
+
+                // Stats
+                var stats = new List<string>();
+                if (part.SpeedBonus > 0) stats.Add($"+{part.SpeedBonus:0} Vel");
+                if (part.RepairAmount > 0) stats.Add($"+{part.RepairAmount:0} Cura");
+                if (part.GripBonus > 0) stats.Add($"+{part.GripBonus:0} Aderência");
+                if (part.ImpactBonus > 0) stats.Add($"+{part.ImpactBonus:0} Impacto");
+                if (part.DashBonus != 0) stats.Add($"{part.DashBonus:+0.0;-0.0} Dash");
+
+                var statsText = string.Join("  |  ", stats);
+                var statsSize = smallFont.MeasureString(statsText);
+                smallFont.DrawString(batch, statsText, new Vector2(480 - statsSize.X / 2, y + 25), Color.Cyan);
+            }
+
+            // Controls
+            var hint = "1/2/3 ou Setas: Escolher  |  Enter: Confirmar";
+            var hintSize = smallFont.MeasureString(hint);
+            smallFont.DrawString(batch, hint, center + new Vector2(0, 180) - hintSize / 2, Color.White * 0.7f);
+        }
+    }
+
+    private void DrawPauseOverlay(GameContext context, SpriteBatch batch)
+    {
+        batch.Draw(context.PixelTexture, new Rectangle(0, 0, 960, 540), new Color(0, 0, 0, 150));
+
+        var center = new Vector2(480, 270);
+
+        if (context.Fonts.TryGetValue("title", out var titleFont) &&
+            context.Fonts.TryGetValue("normal", out var normalFont))
+        {
+            var title = "PAUSADO";
+            var titleSize = titleFont.MeasureString(title);
+            titleFont.DrawString(batch, title, center - titleSize / 2 + new Vector2(0, -80), Color.White);
+
+            var options = new[] { "Continuar (ESC)", "Configurações (S)", "Menu Principal (M)", "Sair (Q)" };
+            for (int i = 0; i < options.Length; i++)
+            {
+                var optSize = normalFont.MeasureString(options[i]);
+                normalFont.DrawString(batch, options[i], center - optSize / 2 + new Vector2(0, i * 40), Color.White);
+            }
+        }
+    }
+
+    private void DrawGameOver(GameContext context, SpriteBatch batch)
+    {
+        batch.Draw(context.PixelTexture, new Rectangle(0, 0, 960, 540), new Color(0, 0, 0, 200));
+
+        var center = new Vector2(480, 270);
+
+        if (context.Fonts.TryGetValue("title", out var titleFont) &&
+            context.Fonts.TryGetValue("normal", out var normalFont) &&
+            context.Fonts.TryGetValue("small", out var smallFont))
+        {
+            var title = "GAME OVER";
+            var titleSize = titleFont.MeasureString(title);
+            titleFont.DrawString(batch, title, center - titleSize / 2 + new Vector2(0, -80), Color.Red);
+
+            var stats = $"Estágio alcançado: {context.CurrentStage}/4  |  Parafusos: {context.Score}";
+            var statsSize = normalFont.MeasureString(stats);
+            normalFont.DrawString(batch, stats, center - statsSize / 2 + new Vector2(0, 20), Color.White);
+
+            var prompt = "ENTER: Voltar à Garagem  |  ESC: Menu Principal";
+            var promptSize = smallFont.MeasureString(prompt);
+            smallFont.DrawString(batch, prompt, center - promptSize / 2 + new Vector2(0, 80), Color.Gray);
+        }
+    }
+
+    private void DrawVictory(GameContext context, SpriteBatch batch)
+    {
+        var center = new Vector2(480, 270);
+
+        if (context.Fonts.TryGetValue("title", out var titleFont) &&
+            context.Fonts.TryGetValue("normal", out var normalFont) &&
+            context.Fonts.TryGetValue("small", out var smallFont))
+        {
+            // Victory animation background
+            for (int i = 0; i < 20; i++)
+            {
+                float angle = _animationClock * 0.5f + i * MathF.PI * 2 / 20;
+                float radius = 100 + MathF.Sin(_animationClock + i) * 30;
+                var pos = center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
+                batch.Draw(context.PixelTexture, new Rectangle((int)pos.X - 2, (int)pos.Y - 2, 4, 4), Color.Gold);
+            }
+
+            var title = "VITÓRIA!";
+            var titleSize = titleFont.MeasureString(title);
+            titleFont.DrawString(batch, title, center - titleSize / 2 + new Vector2(0, -100), Color.Gold);
+
+            var subtitle = "Você encontrou a Roda Absoluta!";
+            var subSize = normalFont.MeasureString(subtitle);
+            normalFont.DrawString(batch, subtitle, center - subSize / 2 + new Vector2(0, -30), Color.White);
+
+            var stats = $"Parafusos finais: {context.Score}  |  Engrenagens ganhas: +{context.Score / 10 + 10}";
+            var statsSize = smallFont.MeasureString(stats);
+            smallFont.DrawString(batch, stats, center - statsSize / 2 + new Vector2(0, 40), Color.Gold);
+
+            var prompt = "ENTER: Voltar à Garagem";
+            var promptSize = smallFont.MeasureString(prompt);
+            smallFont.DrawString(batch, prompt, center - promptSize / 2 + new Vector2(0, 100), Color.Gray);
+        }
+    }
+
+    private void DrawSettings(GameContext context, SpriteBatch batch)
+    {
+        var center = new Vector2(480, 270);
+
+        if (context.Fonts.TryGetValue("title", out var titleFont) &&
+            context.Fonts.TryGetValue("normal", out var normalFont) &&
+            context.Fonts.TryGetValue("small", out var smallFont))
+        {
+            var title = "CONFIGURAÇÕES";
+            var titleSize = titleFont.MeasureString(title);
+            titleFont.DrawString(batch, title, center - titleSize / 2 + new Vector2(0, -180), Color.White);
+
+            var options = new[]
+            {
+                $"Volume Geral: {(int)(context.MasterVolume * 100)}%",
+                $"Volume SFX: {(int)(context.SfxVolume * 100)}%",
+                $"Volume Música: {(int)(context.MusicVolume * 100)}%",
+                $"Modo Debug: {(context.DebugMode ? "ON" : "OFF")}",
+                "Voltar (ESC)"
+            };
+
+            for (int i = 0; i < options.Length; i++)
+            {
+                var optSize = normalFont.MeasureString(options[i]);
+                normalFont.DrawString(batch, options[i], center - optSize / 2 + new Vector2(0, i * 40 - 60), Color.White);
+            }
+        }
+    }
+
+    private void DrawCredits(GameContext context, SpriteBatch batch)
+    {
+        var center = new Vector2(480, 270);
+
+        if (context.Fonts.TryGetValue("title", out var titleFont) &&
+            context.Fonts.TryGetValue("normal", out var normalFont) &&
+            context.Fonts.TryGetValue("small", out var smallFont))
+        {
+            var title = "CRÉDITOS";
+            var titleSize = titleFont.MeasureString(title);
+            titleFont.DrawString(batch, title, center - titleSize / 2 + new Vector2(0, -200), Color.Gold);
+
+            var credits = new[]
+            {
+                "Desenvolvido por: Mkjordini",
+                "",
+                "Engine: MonoGame 3.8 (.NET 8)",
+                "Arquitetura: sistemas ECS-lite (Input/Physics/Render/Audio)",
+                "Testes: xUnit",
+                "",
+                "Arte: pixel art procedural + atlas opcional (1536x1024)",
+                "Música/SFX: pipeline pronta (assets em desenvolvimento)",
+                "",
+                "Agradecimentos especiais:",
+                "Comunidade MonoGame",
+                "Comunidade Roguelike",
+                "",
+                "ENTER/ESC: Voltar"
+            };
+
+            for (int i = 0; i < credits.Length; i++)
+            {
+                var font = credits[i].StartsWith("Desenvolvido") || credits[i].StartsWith("Agradecimentos") ? normalFont : smallFont;
+                var color = credits[i].StartsWith("Desenvolvido") ? Color.Gold : Color.White;
+                var textSize = font.MeasureString(credits[i]);
+                font.DrawString(batch, credits[i], center - textSize / 2 + new Vector2(0, i * 25 - 150), color);
+            }
+        }
+    }
+
+    private void DrawChair(GameContext context, SpriteBatch batch, ChairType chair, Vector2 position, float size, bool flip)
+    {
+        int index = (int)chair * 2;
+
+        if (_atlas != null)
+        {
+            int[] order = { 0, 1, 6, 4, 2, 3, 5 };
+            var frame = _chairFrames[order[(int)chair]];
+            float scale = size / Math.Max(frame.Width, frame.Height);
+            batch.Draw(_atlas, position, frame, Color.White, 0, new Vector2(frame.Width / 2f, frame.Height / 2f), scale,
+                flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        }
+        else if (_proceduralActors != null && index < _proceduralActors.Length)
+        {
+            var texture = _proceduralActors[index];
+            var rect = new Rectangle((int)position.X - (int)(size / 2), (int)position.Y - (int)(size / 2), (int)size, (int)size);
+            batch.Draw(texture, rect, null, Color.White, 0, Vector2.Zero,
+                flip ? SpriteEffects.FlipHorizontally : SpriteEffects.None, 0);
+        }
+        else
+        {
+            // Fallback: simple rectangle
+            var rect = new Rectangle((int)position.X - (int)(size / 2), (int)position.Y - (int)(size / 2), (int)size, (int)size);
+            batch.Draw(context.PixelTexture, rect, Color.Cyan);
+        }
+    }
+
+    public void Initialize(GraphicsDevice graphics)
+    {
+        // Generate procedural actors
+        _proceduralActors = new Texture2D[18];
+        for (int n = 0; n < _proceduralActors.Length; n++)
+        {
+            var data = new Color[32 * 32];
+            Color accent = n < 14
+                ? new[] { Color.Red, Color.Cyan, Color.Blue, Color.Gray, Color.Orange, Color.Purple, Color.Gold }[n / 2]
+                : new[] { Color.Green, Color.Orange, Color.MediumPurple, Color.Goldenrod }[n - 14];
+
+            void Put(int x, int y, Color c) { if (x >= 0 && x < 32 && y >= 0 && y < 32) data[y * 32 + x] = c; }
+            void Fill(int x, int y, int w, int h, Color c) { for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) Put(i, j, c); }
+            void Wheel(int x, int y, int radius)
+            {
+                for (int j = -radius; j <= radius; j++)
+                    for (int i = -radius; i <= radius; i++)
+                    {
+                        int d = i * i + j * j;
+                        if (d <= radius * radius) Put(x + i, y + j, d >= (radius - 2) * (radius - 2) ? Color.Black : Color.DarkSlateGray);
+                        if (d <= (radius - 3) * (radius - 3) && (i == 0 || j == 0 || i == j || i == -j)) Put(x + i, y + j, accent);
+                    }
+            }
+
+            bool chair = n < 14;
+            Wheel(9, 24, 7); Wheel(25, 25, chair ? 4 : 6);
+            Fill(8, 19, 17, 3, accent); Fill(20, 16, 3, 9, Color.DarkSlateGray);
+            Fill(12, 10, 9, 9, accent); Fill(15, 4, 8, 7, new Color(225, 170, 110));
+            Fill(13, 2, 11, 4, chair ? Color.Black : accent); Fill(21, 7, 2, 2, Color.Black);
+            Fill(18, 13 + (chair ? n % 2 : 0), 8, 3, new Color(225, 170, 110)); Fill(24, 15, 4, 2, Color.Black);
+            Fill(13, 18, 10, 4, Color.DarkSlateGray); Fill(21, 20, 4, 4, Color.DarkSlateGray);
+            if (chair) { Fill(7, 10, 3, 11, accent); Fill(23, 26, 6, 2, accent); }
+            else { Fill(12, 23 + (n % 2), 6, 2, Color.Gray); }
+            if (n >= 14) { Fill(10, 9, 4, 10, accent); Fill(14, 1, 10, 2, Color.Gold); }
+
+            _proceduralActors[n] = new Texture2D(graphics, 32, 32);
+            _proceduralActors[n].SetData(data);
+        }
+
+        // Try load atlas
+        LoadAtlas(graphics);
+    }
+
+    private void LoadAtlas(GraphicsDevice graphics)
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Assets", "rodas_em_chamas_atlas_de_sprites.png");
+        if (!File.Exists(path)) return;
+
+        try
+        {
+            using var stream = File.OpenRead(path);
+            _atlas = Texture2D.FromStream(graphics, stream);
+            if (_atlas.Width != 1536 || _atlas.Height != 1024)
+            {
+                _atlas.Dispose();
+                _atlas = null;
+                return;
+            }
+
+            Rectangle[] Row(int y, int h, int[] edges) =>
+                Enumerable.Range(0, edges.Length - 1)
+                    .Select(i => new Rectangle(edges[i], y, edges[i + 1] - edges[i], h))
+                    .ToArray();
+
+            _playerFrames = Row(0, 192, new[] { 0, 180, 370, 550, 735, 935, 1130, 1340, 1536 });
+            _rivalFrames = Row(192, 176, new[] { 0, 164, 340, 510, 685, 850, 1020, 1190, 1360, 1536 })
+                .Concat(Row(368, 170, new[] { 0, 164, 340, 510, 685, 850, 1020, 1190, 1360, 1536 })).ToArray();
+            _bossFrames = Row(538, 284, new[] { 0, 310, 605, 960, 1270, 1536 });
+            _chairFrames = Row(822, 202, new[] { 0, 215, 440, 650, 880, 1090, 1310, 1536 });
+        }
+        catch (Exception ex) when (ex is IOException || ex is ArgumentException || ex is InvalidOperationException || ex is NotSupportedException)
+        {
+            _atlas?.Dispose();
+            _atlas = null;
+        }
+    }
+}

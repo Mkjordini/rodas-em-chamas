@@ -4,11 +4,18 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <AssemblyName>RodasEmChamas</AssemblyName>
+    <RootNamespace>Vladmiro</RootNamespace>
+    <Authors>Mkjordini</Authors>
+    <Description>Rodas em Chamas — roguelike 2D de ação em tempo real sobre um aventureiro cadeirante em busca da Roda Absoluta.</Description>
+    <PublishSingleFile>false</PublishSingleFile>
+    <SelfContained>false</SelfContained>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.2.1105" />
-    <PackageReference Include="SadConsole.Host.MonoGame" Version="10.*" />
-    <PackageReference Include="GoRogue" Version="3.0.0-beta*" />
+    <!-- SadConsole/GoRogue were declared but never used by the code; remove them
+         until actually integrated (see docs/GDD-v2.md roadmap). Keeping them
+         only slowed restore and bloated the publish output. -->
   </ItemGroup>
   <ItemGroup>
     <None Update="Assets/**/*.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
