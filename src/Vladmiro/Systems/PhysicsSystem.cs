@@ -1,6 +1,7 @@
 using Microsoft.Xna.Framework;
 using Vladmiro.Core;
 using Vladmiro.Entities;
+using Vladmiro.Movement;
 
 namespace Vladmiro.Systems;
 
@@ -56,47 +57,34 @@ public sealed class PhysicsSystem : ISystem
         }
 
         if (player.DashTime > 0)
-        {
-            player.Velocity = player.Facing * 650f;
             player.DashTime -= dt;
-        }
-        else
+
+        float maxSpeed = stats.Speed;
+        float grip = stats.Grip;
+        foreach (var part in context.EquippedParts.Values)
         {
-            if (input != Vector2.Zero)
-                player.Velocity += input * stats.Acceleration * dt;
-
-            float friction = player.IsDrifting ? 1.4f : 4f;
-            player.Velocity *= MathF.Exp(-friction * dt);
-
-            float maxSpeed = stats.Speed;
-            foreach (var part in context.EquippedParts.Values)
-                maxSpeed += part.SpeedBonus;
-            if (maxSpeed < 0) maxSpeed = 0;
-
-            if (player.Velocity.Length() > maxSpeed)
-                player.Velocity = Vector2.Normalize(player.Velocity) * maxSpeed;
+            maxSpeed += part.SpeedBonus;
+            grip += part.GripBonus * 0.01f;
         }
+        if (maxSpeed < 0) maxSpeed = 0;
 
-        int steps = Math.Max(1, (int)Math.Ceiling(player.Velocity.Length() * dt / 4f));
-        for (int step = 0; step < steps; step++)
+        var mover = new PlayerMovement(new MovementConfig
         {
-            var nextPos = player.Position + player.Velocity * dt / steps;
-            nextPos = Vector2.Clamp(nextPos, new Vector2(15, 15), new Vector2(945, 525));
+            MaxSpeed = maxSpeed,
+            Acceleration = stats.Acceleration,
+            Grip = grip,
+            Radius = Math.Max(10f, player.Bounds.Width / 2f),
+            DashSpeed = 650f
+        });
 
-            bool blocked = false;
-            var bounds = new Rectangle(
-                (int)nextPos.X - player.Bounds.Width / 2,
-                (int)nextPos.Y - player.Bounds.Height / 2,
-                player.Bounds.Width,
-                player.Bounds.Height);
-            foreach (var obs in context.Obstacles)
-            {
-                if (obs.Intersects(bounds)) { blocked = true; break; }
-            }
+        var result = mover.Update(
+            player.Position, player.Velocity, input,
+            player.IsDrifting, player.DashTime > 0, dt,
+            context.Obstacles, context.WorldBounds);
 
-            if (blocked) { player.Velocity = Vector2.Zero; break; }
-            player.Position = nextPos;
-        }
+        player.Position = result.Position;
+        player.Velocity = result.Velocity;
+        player.IsDrifting = result.IsDrifting;
 
         // Apply active synergy continuous effects (drift trail, road rage, etc.)
         if (player.ActiveSynergy != SynergyType.None)
