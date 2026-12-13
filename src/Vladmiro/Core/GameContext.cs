@@ -57,6 +57,7 @@ public sealed class GameContext
     public List<Rectangle> Obstacles { get; } = new();
     public Action<string>? LogAction { get; set; }
     public bool DebugMode { get; set; }
+    public int MenuSelection { get; set; } // 0 Jogar, 1 Garagem, 2 Como Jogar (Settings), 3 Créditos
     public float MasterVolume { get; set; } = 1f;
     public float SfxVolume { get; set; } = 1f;
     public float MusicVolume { get; set; } = 1f;

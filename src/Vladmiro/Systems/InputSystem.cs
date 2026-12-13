@@ -79,18 +79,26 @@ public sealed class InputSystem : ISystem
 
     private void UpdateMainMenu(GameContext context)
     {
+        bool up = context.IsKeyPressed(Keys.Up) || context.IsKeyPressed(Keys.W) || context.IsButtonPressed(Buttons.DPadUp)
+            || (context.GetGamepadLeftStick().Y > 0.5f && context.PreviousGamepad.ThumbSticks.Left.Y <= 0.5f);
+        bool down = context.IsKeyPressed(Keys.Down) || context.IsKeyPressed(Keys.S) || context.IsButtonPressed(Buttons.DPadDown)
+            || (context.GetGamepadLeftStick().Y < -0.5f && context.PreviousGamepad.ThumbSticks.Left.Y >= -0.5f);
+        if (up) context.MenuSelection = (context.MenuSelection + 3) % 4;
+        if (down) context.MenuSelection = (context.MenuSelection + 1) % 4;
+
+        // Direct shortcuts kept from the original menu.
+        if (context.IsKeyPressed(Keys.C)) context.MenuSelection = 3;
+        else if (context.IsKeyPressed(Keys.G)) context.MenuSelection = 1;
+
         if (context.IsKeyPressed(Keys.Enter) || context.IsButtonPressed(Buttons.A) || context.IsButtonPressed(Buttons.Start))
         {
-            context.State = GameState.Garage;
-            return;
-        }
-        if (context.IsKeyPressed(Keys.C))
-        {
-            context.State = GameState.Credits;
-        }
-        else if (context.IsKeyPressed(Keys.S))
-        {
-            context.State = GameState.Settings;
+            context.State = context.MenuSelection switch
+            {
+                0 => GameState.Garage, // Jogar opens the garage first (chair pick)
+                2 => GameState.Settings,
+                3 => GameState.Credits,
+                _ => GameState.Garage
+            };
         }
     }
 

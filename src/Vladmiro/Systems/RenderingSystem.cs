@@ -88,34 +88,121 @@ public sealed class RenderingSystem : ISystem
         return Matrix.CreateTranslation(offset.X, offset.Y, 0);
     }
 
+    // Main menu — port of the CSS menu (browser-test): flame-gradient title,
+    // rising embers, floating hero sprite and bordered menu buttons.
+    private static readonly string[] MenuLabels = { "JOGAR", "GARAGEM", "COMO JOGAR", "CREDITOS" };
+    private static readonly string[] MenuHints =
+    {
+        "ENTER: ir para a garagem e comecar a corrida",
+        "ENTER: trocar de cadeira / desbloquear",
+        "ENTER: controles e objetivos",
+        "ENTER: ficha tecnica do jogo"
+    };
+
     private void DrawMainMenu(GameContext context, SpriteBatch batch)
     {
-        var center = new Vector2(480, 270);
+        var pixel = context.PixelTexture;
+        float t = _animationClock;
 
-        // Title
+        // Background: dark blue with a warm glow at the top and cool glow at the bottom.
+        batch.Draw(pixel, new Rectangle(0, 0, 960, 540), new Color(11, 14, 26));
+        for (int i = 0; i < 22; i++)
+        {
+            float a = 1f - i / 22f;
+            batch.Draw(pixel, new Rectangle(0, i * 8, 960, 8), new Color(255, 106, 0) * (0.028f * a));
+            batch.Draw(pixel, new Rectangle(0, 540 - (i + 1) * 8, 960, 8), new Color(38, 198, 218) * (0.022f * a));
+        }
+
+        DrawEmbers(context, batch, t);
+
+        // Title: flame gradient (per-glyph lerp gold -> orange).
         if (context.Fonts.TryGetValue("title", out var titleFont))
         {
-            var title = "RODAS EM CHAMAS";
-            var titleSize = titleFont.MeasureString(title);
-            titleFont.DrawString(batch, title, center - titleSize / 2 + new Vector2(2, 2), Color.Black * 0.5f);
-            titleFont.DrawString(batch, title, center - titleSize / 2, Color.Gold);
+            const string line1 = "RODAS EM";
+            const string line2 = "CHAMAS";
+            DrawGradientCentered(titleFont, batch, line1, new Vector2(480, 34), new Color(255, 224, 130), new Color(255, 150, 30), 1.35f);
+            DrawGradientCentered(titleFont, batch, line2, new Vector2(480, 92), new Color(255, 180, 40), new Color(224, 72, 10), 1.35f);
         }
 
-        // Subtitle
         if (context.Fonts.TryGetValue("normal", out var font))
         {
-            var subtitle = "Um roguelike de ação sobre rodas";
-            var subSize = font.MeasureString(subtitle);
-            font.DrawString(batch, subtitle, center + new Vector2(0, 60) - subSize / 2, Color.White * 0.8f);
-
-            var prompt = "Pressione ENTER para começar";
-            var promptSize = font.MeasureString(prompt);
-            font.DrawString(batch, prompt, center + new Vector2(0, 120) - promptSize / 2, Color.White * 0.6f);
-
-            var controls = "WASD / Setas: Mover  |  Shift: Drift  |  Espaço: Dash  |  Q: Habilidade";
-            var ctrlSize = font.MeasureString(controls);
-            font.DrawString(batch, controls, center + new Vector2(0, 200) - ctrlSize / 2, Color.Gray);
+            var sub = "A BUSCA PELA RODA ABSOLUTA";
+            font.DrawString(batch, sub, new Vector2(480, 128) - font.MeasureString(sub) / 2, new Color(255, 176, 46));
         }
+
+        // Hero sprite floating above its shadow (falls back to procedural actor).
+        float bob = MathF.Sin(t * 2.2f) * 8f;
+        var heroPos = new Vector2(480, 228 + bob);
+        batch.Draw(pixel, new Rectangle(432, 292, 96, 10), new Color(0, 0, 0) * 0.45f);
+        if (!DrawSprite(context, batch, "jogador_esportiva.png", heroPos, 132f, false))
+            DrawChair(context, batch, ChairType.Sport, heroPos, 84f, false);
+
+        // Menu buttons.
+        if (context.Fonts.TryGetValue("normal", out var btnFont))
+        {
+            for (int i = 0; i < MenuLabels.Length; i++)
+            {
+                bool selected = context.MenuSelection == i;
+                float pulse = selected ? 1f + MathF.Sin(t * 5f) * 0.02f : 1f;
+                var rect = new Rectangle(
+                    (int)(480 - 150 * pulse), (int)(316 + i * 42), (int)(300 * pulse), 34);
+                var fill = i == 0 ? new Color(160, 76, 0) : new Color(22, 28, 56);
+                var border = selected || i == 0 ? new Color(255, 176, 46) : new Color(70, 80, 138);
+
+                batch.Draw(pixel, rect, fill);
+                DrawBorder(batch, pixel, rect, border, 2);
+                if (selected)
+                    DrawBorder(batch, pixel, new Rectangle(rect.X - 3, rect.Y - 3, rect.Width + 6, rect.Height + 6), border * 0.45f, 1);
+
+                var label = MenuLabels[i];
+                var labelPos = new Vector2(rect.X + rect.Width / 2f, rect.Y + rect.Height / 2f) - btnFont.MeasureString(label) / 2;
+                btnFont.DrawString(batch, label, labelPos, selected ? Color.White : Color.White * 0.78f);
+            }
+        }
+
+        // Footer: hint of the selected item + controls reminder.
+        if (context.Fonts.TryGetValue("small", out var small))
+        {
+            var hint = MenuHints[Math.Clamp(context.MenuSelection, 0, MenuHints.Length - 1)];
+            small.DrawString(batch, hint, new Vector2(480, 496) - small.MeasureString(hint) / 2, Color.White * 0.75f);
+            var controls = "SETAS/W|S: navegar  ENTER/A: confirmar  |  WASD mover  Shift drift  Espaco dash  Q habilidade";
+            small.DrawString(batch, controls, new Vector2(480, 518) - small.MeasureString(controls) / 2, Color.Gray * 0.85f);
+        }
+    }
+
+    private void DrawEmbers(GameContext context, SpriteBatch batch, float t)
+    {
+        var pixel = context.PixelTexture;
+        var rng = new Random(1234);
+        for (int i = 0; i < 26; i++)
+        {
+            float x0 = rng.NextSingle() * 960f;
+            float speed = 18f + rng.NextSingle() * 30f;
+            float y = 540f - ((t * speed + rng.NextSingle() * 540f) % 540f);
+            float sway = MathF.Sin(t * 1.7f + i * 1.3f) * 8f;
+            int s = rng.Next(2, 5);
+            var c = i % 3 == 0 ? new Color(255, 215, 106) : i % 3 == 1 ? new Color(255, 140, 20) : new Color(255, 176, 46);
+            batch.Draw(pixel, new Rectangle((int)(x0 + sway), (int)y, s, s), c * 0.7f);
+        }
+    }
+
+    private static void DrawGradientCentered(DebugTextFont font, SpriteBatch batch, string text, Vector2 topCenter, Color top, Color bottom, float scale)
+    {
+        var size = font.MeasureString(text) * scale;
+        var pos = topCenter - new Vector2(size.X / 2f, 0);
+        // Shadow pass (offset), then one 1px row per glyph row with its gradient color.
+        for (int row = 0; row < 7; row++)
+            font.DrawStringRow(batch, text, pos + new Vector2(2, 2 + row * 8 * scale), row, Color.Black * 0.55f, scale);
+        for (int row = 0; row < 7; row++)
+            font.DrawStringRow(batch, text, pos + new Vector2(0, row * 8 * scale), row, Color.Lerp(top, bottom, row / 6f), scale);
+    }
+
+    private static void DrawBorder(SpriteBatch batch, Texture2D pixel, Rectangle rect, Color color, int thickness)
+    {
+        batch.Draw(pixel, new Rectangle(rect.X, rect.Y, rect.Width, thickness), color);
+        batch.Draw(pixel, new Rectangle(rect.X, rect.Bottom - thickness, rect.Width, thickness), color);
+        batch.Draw(pixel, new Rectangle(rect.X, rect.Y, thickness, rect.Height), color);
+        batch.Draw(pixel, new Rectangle(rect.Right - thickness, rect.Y, thickness, rect.Height), color);
     }
 
     private void DrawGarage(GameContext context, SpriteBatch batch)

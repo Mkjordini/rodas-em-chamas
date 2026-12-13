@@ -83,6 +83,28 @@ public sealed class DebugTextFont
         }
     }
 
+    /// <summary>
+    /// Draws one horizontal row (0..6) of every glyph, for vertical-gradient
+    /// text. Rows wider than the glyph band are clipped by the caller.
+    /// </summary>
+    public void DrawStringRow(SpriteBatch batch, string text, Vector2 position, int row, Color color, float scale = 1f)
+    {
+        float s = _scale * scale;
+        Vector2 cursor = position;
+        foreach (char raw in text)
+        {
+            char c = Normalize(raw);
+            if (c != ' ' && GlyphIndex.TryGetValue(c, out int idx))
+            {
+                // Glyph strip: 9px cell, 7 glyph rows at offset 1 (see atlas build).
+                var src = new Rectangle(0, idx * 9 + 1 + row, _cellW, 1);
+                var dst = new Rectangle((int)cursor.X, (int)cursor.Y, (int)(_cellW * s), (int)(1 * s));
+                batch.Draw(_texture, dst, src, color);
+            }
+            cursor.X += (GW + 1) * s;
+        }
+    }
+
     private static char Normalize(char c)
     {
         if (c < 128) return c;
