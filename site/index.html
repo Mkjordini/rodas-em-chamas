@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rodas em Chamas - Jogo de Ação em Pistas</title>
+    <meta name="description" content="Vladmiro: Rodas em Chamas - Aventureiro cadeirante em busca da cadeira lendária. Jogo de ação 2D em C# com MonoGame. Baixe grátis para Windows.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Header / Navegação -->
+    <header class="header">
+        <nav class="nav container">
+            <a href="#" class="logo" aria-label="Rodas em Chamas — início"><img src="assets/logo-rodas-em-chamas.png" alt="" width="2172" height="724"></a>
+            <ul class="nav-links">
+                <li><a href="#sobre">Sobre</a></li>
+                <li><a href="#personagens">Cadeiras</a></li>
+                <li><a href="#download">Baixar</a></li>
+                <li><a href="#controles">Controles</a></li>
+            </ul>
+            <a href="#download" class="btn-download">Baixar para Windows</a>
+        </nav>
+    </header>
+
+    <section class="hero">
+        <div class="container hero-inner">
+            <div class="hero-content">
+                <h1 class="hero-title"><img src="assets/logo-rodas-em-chamas.png" alt="Rodas em Chamas" width="2172" height="724"></h1>
+                <p class="hero-subtitle">Derrape, enfrente os chefes das pistas e conquiste a Cadeira Lendária em um jogo de ação 2D.</p>
+                <div class="hero-cta">
+                    <a href="#download" class="btn btn-primary">Baixar para Windows</a>
+                    <a href="#personagens" class="btn btn-outline">Ver as cadeiras</a>
+                </div>
+            </div>
+            <figure class="hero-visual">
+                <img class="hero-art" src="assets/vladmiro-arte-site.png" width="1448" height="1086" fetchpriority="high" alt="Vladmiro, com óculos e cachecol vermelho, derrapa na pista com a Cadeira Lendária.">
+                <figcaption>Vladmiro na Cadeira Lendária</figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <!-- Personagens Animados -->
+    <section id="personagens" class="personagens section">
+        <div class="container">
+            <h2 class="section-title reveal">As 7 Cadeiras</h2>
+            <p class="section-subtitle reveal">Conheça as vantagens de cada cadeira e abra as ilustrações para ver os detalhes.</p>
+            <div class="chars-grid">
+                <div class="char-card">
+                    <a class="char-art-link" href="assets/cadeira-comum.png"><img class="char-art" src="assets/cadeira-comum.png" width="1448" height="1086" loading="lazy" decoding="async" alt="Ver a ilustração do Vladmiro na cadeira Comum"></a>
+                    <div class="char-info">
+                        <h3>Comum</h3>
+                        <p>Equilibrada nas curvas.</p>
+                    </div>
+                </div>
+                <div class="char-card">
+                    <a class="char-art-link" href="assets/cadeira-esportiva.png"><img class="char-art" src="assets/cadeira-esportiva.png" width="1448" height="1086" loading="lazy" decoding="async" alt="Ver a ilustração do Vladmiro na cadeira Esportiva"></a>
+                    <div class="char-info">
+                        <h3>Esportiva</h3>
+                        <p>Curvas e impulso rápidos no drift.</p>
+                    </div>
+                </div>
+                <div class="char-card">
+                    <a class="char-art-link" href="assets/cadeira-eletrica.png"><img class="char-art" src="assets/cadeira-eletrica.png" width="1448" height="1086" loading="lazy" decoding="async" alt="Ver a ilustração do Vladmiro na cadeira Elétrica"></a>
+                    <div class="char-info">
+                        <h3>Elétrica</h3>
+                        <p>Impulso com alcance maior.</p>
+                    </div>
+                </div>
+                <div class="char-card">
+                    <a class="char-art-link" href="assets/cadeira-blindada.png"><img class="char-art" src="assets/cadeira-blindada.png" width="1448" height="1086" loading="lazy" decoding="async" alt="Ver a ilustração do Vladmiro na cadeira Blindada"></a>
+                    <div class="char-info">
+                        <h3>Blindada</h3>
+                        <p>Colisões em velocidade destroem rivais.</p>
+                    </div>
+                </div>
+                <div class="char-card">
+                    <a class="char-art-link" href="assets/cadeira-infernal.png"><img class="char-art" src="assets/cadeira-infernal.png" width="1448" height="1086" loading="lazy" decoding="async" alt="Ver a ilustração do Vladmiro na cadeira Infernal"></a>
+                    <div class="char-info">
+                        <h3>Infernal</h3>
+                        <p>Derrapagem deixa rastro de fogo.</p>
+                    </div>
+                </div>
+                <div class="char-card">
+                    <a class="char-art-link" href="assets/cadeira-gravitacional.png"><img class="char-art" src="assets/cadeira-gravitacional.png" width="1448" height="1086" loading="lazy" decoding="async" alt="Ver a ilustração do Vladmiro na cadeira Gravitacional"></a>
+                    <div class="char-info">
+                        <h3>Gravitacional</h3>
+                        <p>Ignora o efeito do óleo.</p>
+                    </div>
+                </div>
+                <div class="char-card">
+                    <a class="char-art-link" href="assets/vladmiro-arte-site.png"><img class="char-art" src="assets/vladmiro-arte-site.png" width="1448" height="1086" loading="lazy" decoding="async" alt="Ver a ilustração do Vladmiro na cadeira Lendária"></a>
+                    <div class="char-info">
+                        <h3>Lendária</h3>
+                        <p>Velocidade máxima em tudo.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Sobre -->
+    <section id="sobre" class="sobre section">
+        <div class="container">
+            <h2 class="section-title reveal">Sobre o Jogo</h2>
+            <div class="sobre-grid">
+                <div class="sobre-texto">
+                    <p><strong>Rodas em Chamas</strong> é um jogo de ação 2D em pistas desenvolvido em C# com MonoGame (.NET 8). Você controla Vladmiro, um aventureiro cadeirante em busca da lendária Cadeira Absoluta, competindo contra facções fictícias de ciclistas em um campeonato fantástico.</p>
+                    <ul class="features">
+                        <li><span class="feature-badge">7 cadeiras</span> Comum, Esportiva, Elétrica, Blindada, Infernal, Gravitacional e Lendária — cada uma com stats e vantagens próprias.</li>
+                        <li><span class="feature-badge">4 pistas</span> Circuito da Cidade, Pista da Fábrica, Circuito Infernal e Pista da Fortaleza.</li>
+                        <li><span class="feature-badge">Modos de jogo</span> Campanha, Treino, Contra o Relógio e desafios por partida.</li>
+                        <li><span class="feature-badge">Peças e sinergias</span> Equipe partes e descubra combinações poderosas.</li>
+                        <li><span class="feature-badge">Garagem</span> Desbloqueie cadeiras com engrenagens ganhas nas corridas.</li>
+                        <li><span class="feature-badge">Salvamento</span> Progresso, recordes e configurações salvos no seu computador.</li>
+                    </ul>
+                </div>
+                <div class="sobre-destaque">
+                    <div class="tech-card reveal">
+                        <h3>Tecnologia</h3>
+                        <ul>
+                            <li>.NET 8</li>
+                            <li>MonoGame 3.8</li>
+                            <li>Windows x64 (self-contained)</li>
+                        </ul>
+                    </div>
+                    <div class="tech-card reveal">
+                        <h3>Idioma</h3>
+                        <ul>
+                            <li>Português do Brasil</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Download -->
+    <section id="download" class="download section">
+        <div class="container">
+            <h2 class="section-title reveal">Baixar Jogo</h2>
+            <div class="download-card reveal">
+                <div class="download-info">
+                    <h3>Rodas em Chamas v1 — Windows x64</h3>
+                    <p class="versao">Versão 1.0 — Autocontido (não precisa instalar .NET)</p>
+                    <ul class="download-lista">
+                        <li><span class="check">✓</span> Executável para Windows 10/11</li>
+                        <li><span class="check">✓</span> 7 cadeiras jogáveis</li>
+                        <li><span class="check">✓</span> Campanha, Treino e Contra o Relógio</li>
+                        <li><span class="check">✓</span> Salvamento local automático</li>
+                    </ul>
+                </div>
+                <div class="download-acao">
+                    <a href="downloads/RodasEmChamas-v1-win-x64.zip" class="btn btn-primary btn-lg" id="btnDownload" download>Baixar ZIP (39 MB)</a>
+                    <p class="download-nota">Após baixar, extraia a pasta e rode o <code>Vladmiro.exe</code>.</p>
+                </div>
+            </div>
+            <div class="requisitos reveal">
+                <h3>Requisitos Mínimos</h3>
+                <div class="req-grid">
+                    <div class="req-item">
+                        <strong>SO:</strong> Windows 10 64-bit
+                    </div>
+                    <div class="req-item">
+                        <strong>Processador:</strong> Dual-core 2.0 GHz
+                    </div>
+                    <div class="req-item">
+                        <strong>Memória:</strong> 4 GB RAM
+                    </div>
+                    <div class="req-item">
+                        <strong>Armazenamento:</strong> 200 MB disponível
+                    </div>
+                    <div class="req-item">
+                        <strong>Placa de vídeo:</strong> Qualquer placa com suporte a OpenGL 2.1+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Controles -->
+    <section id="controles" class="controles section">
+        <div class="container">
+            <h2 class="section-title reveal">Controles</h2>
+            <div class="controles-grid reveal">
+                <div class="controle-item">
+                    <kbd>WASD / Setas</kbd>
+                    <span>Mover</span>
+                </div>
+                <div class="controle-item">
+                    <kbd>Shift</kbd>
+                    <span>Derrapar</span>
+                </div>
+                <div class="controle-item">
+                    <kbd>Espaço / Ctrl</kbd>
+                    <span>Impulso</span>
+                </div>
+                <div class="controle-item">
+                    <kbd>1 / 2 / 3</kbd>
+                    <span>Escolher peça</span>
+                </div>
+                <div class="controle-item">
+                    <kbd>Esc</kbd>
+                    <span>Pausar</span>
+                </div>
+                <div class="controle-item">
+                    <kbd>F11</kbd>
+                    <span>Tela cheia</span>
+                </div>
+                <div class="controle-item">
+                    <kbd>M</kbd>
+                    <span>Mudo</span>
+                </div>
+                <div class="controle-item">
+                    <kbd>Controle</kbd>
+                    <span>Xbox/PlayStation compatível</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <p>&copy; 2026 Rodas em Chamas — Desenvolvido em C# com MonoGame.</p>
+            <p>Projeto independente. Todos os direitos reservados.</p>
+        </div>
+    </footer>
+
+    <script src="script.js"></script>
+</body>
+</html>
