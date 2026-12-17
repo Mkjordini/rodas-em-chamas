@@ -547,26 +547,6 @@ private Vector2[] rivalPrevPos = [];
             Vector2 previousPosition = position;
             MoveChair(dt);
 
-            // Item 3: Detecção de passagem pelos portões de slalom
-            if (runMode == RunMode.Training)
-            {
-                for (int i = 0; i < slalomGates.Count; i++)
-                {
-                    if (!slalomGatesPassed.Contains(i) && Vector2.Distance(position, slalomGates[i]) < 25)
-                    {
-                        slalomGatesPassed.Add(i);
-                        slalomGatesPassedCount++;
-                        Burst(slalomGates[i], Color.LightGreen, 8);
-                    }
-                }
-                // Treino concluído quando todos os portões são passados
-                if (slalomGatesPassed.Count == slalomGates.Count && !slalomCompleted)
-                {
-                    slalomCompleted = true;
-                    Announce("TREINO COMPLETO", "Todos os portões superados!");
-                }
-            }
-
             Vector2 displacement = position - previousPosition;
             float distance = displacement.Length();
             float signedTravel = Vector2.Dot(displacement, facing);
