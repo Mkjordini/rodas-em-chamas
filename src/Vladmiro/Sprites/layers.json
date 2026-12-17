@@ -1,0 +1,758 @@
+{
+ "VladmiroArcadeMovimento0": {
+  "kind": "chair",
+  "frameSize": 128,
+  "shoulder": [
+   104.0,
+   80.0
+  ],
+  "upperLen": 34,
+  "foreLen": 44,
+  "bend": 1,
+  "wheel": [
+   66,
+   89,
+   31
+  ],
+  "caster": [
+   106,
+   116,
+   9
+  ],
+  "rimRadius": 27,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   38.0
+  ],
+  "foreOrigin": [
+   24.0,
+   10.0
+  ],
+  "bigOrigin": [
+   33,
+   33
+  ],
+  "casterOrigin": [
+   11,
+   11
+  ],
+  "elbow": [
+   111,
+   52
+  ],
+  "hand": [
+   97.6,
+   77.0
+  ]
+ },
+ "VladmiroArcadeMovimento1": {
+  "kind": "chair",
+  "frameSize": 128,
+  "shoulder": [
+   104.0,
+   80.0
+  ],
+  "upperLen": 34,
+  "foreLen": 44,
+  "bend": 1,
+  "wheel": [
+   66,
+   89,
+   31
+  ],
+  "caster": [
+   106,
+   116,
+   9
+  ],
+  "rimRadius": 27,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   38.0
+  ],
+  "foreOrigin": [
+   24.0,
+   10.0
+  ],
+  "bigOrigin": [
+   33,
+   33
+  ],
+  "casterOrigin": [
+   11,
+   11
+  ],
+  "elbow": [
+   111,
+   52
+  ],
+  "hand": [
+   97.6,
+   77.0
+  ]
+ },
+ "VladmiroArcadeMovimento2": {
+  "kind": "chair",
+  "frameSize": 128,
+  "shoulder": [
+   104.0,
+   80.0
+  ],
+  "upperLen": 34,
+  "foreLen": 44,
+  "bend": 1,
+  "wheel": [
+   66,
+   89,
+   31
+  ],
+  "caster": [
+   106,
+   116,
+   9
+  ],
+  "rimRadius": 27,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   38.0
+  ],
+  "foreOrigin": [
+   24.0,
+   10.0
+  ],
+  "bigOrigin": [
+   33,
+   33
+  ],
+  "casterOrigin": [
+   11,
+   11
+  ],
+  "elbow": [
+   111,
+   52
+  ],
+  "hand": [
+   97.6,
+   77.0
+  ]
+ },
+ "VladmiroArcadeMovimento3": {
+  "kind": "chair",
+  "frameSize": 128,
+  "shoulder": [
+   104.0,
+   80.0
+  ],
+  "upperLen": 34,
+  "foreLen": 44,
+  "bend": 1,
+  "wheel": [
+   66,
+   89,
+   31
+  ],
+  "caster": [
+   106,
+   116,
+   9
+  ],
+  "rimRadius": 27,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   38.0
+  ],
+  "foreOrigin": [
+   24.0,
+   10.0
+  ],
+  "bigOrigin": [
+   33,
+   33
+  ],
+  "casterOrigin": [
+   11,
+   11
+  ],
+  "elbow": [
+   111,
+   52
+  ],
+  "hand": [
+   97.6,
+   77.0
+  ]
+ },
+ "VladmiroArcadeMovimento4": {
+  "kind": "chair",
+  "frameSize": 128,
+  "shoulder": [
+   104.0,
+   80.0
+  ],
+  "upperLen": 34,
+  "foreLen": 44,
+  "bend": 1,
+  "wheel": [
+   66,
+   89,
+   31
+  ],
+  "caster": [
+   106,
+   116,
+   9
+  ],
+  "rimRadius": 27,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   38.0
+  ],
+  "foreOrigin": [
+   24.0,
+   10.0
+  ],
+  "bigOrigin": [
+   33,
+   33
+  ],
+  "casterOrigin": [
+   11,
+   11
+  ],
+  "elbow": [
+   111,
+   52
+  ],
+  "hand": [
+   97.6,
+   77.0
+  ]
+ },
+ "VladmiroArcadeMovimento5": {
+  "kind": "chair",
+  "frameSize": 128,
+  "shoulder": [
+   104.0,
+   80.0
+  ],
+  "upperLen": 34,
+  "foreLen": 44,
+  "bend": 1,
+  "wheel": [
+   66,
+   89,
+   31
+  ],
+  "caster": [
+   106,
+   116,
+   9
+  ],
+  "rimRadius": 27,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   38.0
+  ],
+  "foreOrigin": [
+   24.0,
+   10.0
+  ],
+  "bigOrigin": [
+   33,
+   33
+  ],
+  "casterOrigin": [
+   11,
+   11
+  ],
+  "elbow": [
+   111,
+   52
+  ],
+  "hand": [
+   97.6,
+   77.0
+  ]
+ },
+ "VladmiroArcadeMovimento6": {
+  "kind": "chair",
+  "frameSize": 128,
+  "shoulder": [
+   104.0,
+   80.0
+  ],
+  "upperLen": 34,
+  "foreLen": 44,
+  "bend": 1,
+  "wheel": [
+   66,
+   89,
+   31
+  ],
+  "caster": [
+   106,
+   116,
+   9
+  ],
+  "rimRadius": 27,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   38.0
+  ],
+  "foreOrigin": [
+   24.0,
+   10.0
+  ],
+  "bigOrigin": [
+   33,
+   33
+  ],
+  "casterOrigin": [
+   11,
+   11
+  ],
+  "elbow": [
+   111,
+   52
+  ],
+  "hand": [
+   97.6,
+   77.0
+  ]
+ },
+ "RivalSucataMovimento": {
+  "kind": "rival",
+  "frameSize": 128,
+  "shoulder": [
+   96.0,
+   91.0
+  ],
+  "upperLen": 30,
+  "foreLen": 40,
+  "bend": 1,
+  "wheel": [
+   60,
+   96,
+   26
+  ],
+  "caster": [
+   106,
+   116,
+   9
+  ],
+  "rimRadius": 23,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   44.0
+  ],
+  "foreOrigin": [
+   24.0,
+   10.0
+  ],
+  "bigOrigin": [
+   28,
+   28
+  ],
+  "casterOrigin": [
+   11,
+   11
+  ],
+  "elbow": [
+   109,
+   57
+  ],
+  "hand": [
+   95.6,
+   82.0
+  ]
+ },
+ "RivalBlindadoMovimento": {
+  "kind": "rival",
+  "frameSize": 128,
+  "shoulder": [
+   96.0,
+   91.0
+  ],
+  "upperLen": 30,
+  "foreLen": 40,
+  "bend": 1,
+  "wheel": [
+   60,
+   96,
+   26
+  ],
+  "caster": [
+   106,
+   116,
+   9
+  ],
+  "rimRadius": 23,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   44.0
+  ],
+  "foreOrigin": [
+   24.0,
+   10.0
+  ],
+  "bigOrigin": [
+   28,
+   28
+  ],
+  "casterOrigin": [
+   11,
+   11
+  ],
+  "elbow": [
+   109,
+   57
+  ],
+  "hand": [
+   95.6,
+   82.0
+  ]
+ },
+ "RivalNeonMovimento": {
+  "kind": "rival",
+  "frameSize": 128,
+  "shoulder": [
+   96.0,
+   91.0
+  ],
+  "upperLen": 30,
+  "foreLen": 40,
+  "bend": 1,
+  "wheel": [
+   60,
+   96,
+   26
+  ],
+  "caster": [
+   106,
+   116,
+   9
+  ],
+  "rimRadius": 23,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   44.0
+  ],
+  "foreOrigin": [
+   24.0,
+   10.0
+  ],
+  "bigOrigin": [
+   28,
+   28
+  ],
+  "casterOrigin": [
+   11,
+   11
+  ],
+  "elbow": [
+   109,
+   57
+  ],
+  "hand": [
+   95.6,
+   82.0
+  ]
+ },
+ "ChefeExclusivo0": {
+  "kind": "boss",
+  "frameSize": 160,
+  "shoulder": [
+   124.0,
+   124.0
+  ],
+  "upperLen": 42,
+  "foreLen": 54,
+  "bend": 1,
+  "wheel": [
+   62,
+   121,
+   37
+  ],
+  "caster": [
+   132,
+   143,
+   11
+  ],
+  "rimRadius": 32,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   66.0
+  ],
+  "foreOrigin": [
+   27.0,
+   10.0
+  ],
+  "bigOrigin": [
+   39,
+   39
+  ],
+  "casterOrigin": [
+   13,
+   13
+  ],
+  "elbow": [
+   138,
+   68
+  ],
+  "hand": [
+   121.2,
+   99.2
+  ]
+ },
+ "ChefeExclusivo1": {
+  "kind": "boss",
+  "frameSize": 160,
+  "shoulder": [
+   124.0,
+   124.0
+  ],
+  "upperLen": 42,
+  "foreLen": 54,
+  "bend": 1,
+  "wheel": [
+   62,
+   121,
+   37
+  ],
+  "caster": [
+   132,
+   143,
+   11
+  ],
+  "rimRadius": 32,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   66.0
+  ],
+  "foreOrigin": [
+   27.0,
+   10.0
+  ],
+  "bigOrigin": [
+   39,
+   39
+  ],
+  "casterOrigin": [
+   13,
+   13
+  ],
+  "elbow": [
+   138,
+   68
+  ],
+  "hand": [
+   121.2,
+   99.2
+  ]
+ },
+ "ChefeExclusivo2": {
+  "kind": "boss",
+  "frameSize": 160,
+  "shoulder": [
+   124.0,
+   124.0
+  ],
+  "upperLen": 42,
+  "foreLen": 54,
+  "bend": 1,
+  "wheel": [
+   62,
+   121,
+   37
+  ],
+  "caster": [
+   132,
+   143,
+   11
+  ],
+  "rimRadius": 32,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   66.0
+  ],
+  "foreOrigin": [
+   27.0,
+   10.0
+  ],
+  "bigOrigin": [
+   39,
+   39
+  ],
+  "casterOrigin": [
+   13,
+   13
+  ],
+  "elbow": [
+   138,
+   68
+  ],
+  "hand": [
+   121.2,
+   99.2
+  ]
+ },
+ "ChefeExclusivo3": {
+  "kind": "boss",
+  "frameSize": 160,
+  "shoulder": [
+   124.0,
+   124.0
+  ],
+  "upperLen": 42,
+  "foreLen": 54,
+  "bend": 1,
+  "wheel": [
+   62,
+   121,
+   37
+  ],
+  "caster": [
+   132,
+   143,
+   11
+  ],
+  "rimRadius": 32,
+  "rest": [
+   -160,
+   -115
+  ],
+  "push": [
+   -70,
+   35
+  ],
+  "upperOrigin": [
+   10.0,
+   66.0
+  ],
+  "foreOrigin": [
+   27.0,
+   10.0
+  ],
+  "bigOrigin": [
+   39,
+   39
+  ],
+  "casterOrigin": [
+   13,
+   13
+  ],
+  "elbow": [
+   138,
+   68
+  ],
+  "hand": [
+   121.2,
+   99.2
+  ]
+ }
+}

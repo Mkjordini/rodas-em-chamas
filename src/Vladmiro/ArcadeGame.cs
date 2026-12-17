@@ -1,3 +1,5 @@
+using System;
+using System.Linq;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -27,6 +29,13 @@ public sealed partial class ArcadeGame : Game
     private bool heroFacingRight;
     private float heroRoll, rivalMotionTime, bossRoll;
     private bool heroRolling, bossRolling;
+
+    // Runtime layered animation (rodas pelo deslocamento, braços por IK).
+    private ChairAnimation chairAnim = new();
+    private ChairAnimation[] rivalAnims = Array.Empty<ChairAnimation>();
+    private ChairAnimation bossAnim = new();
+    private Dictionary<string, LayerConfig> layerConfigs = new();
+    private float chairTravel; // signedTravel acumulado da cadeira do jogador (textura -> arena escala)
     private Rectangle ramp;
     private float bossLife, attackTimer, dashPulse, shake, hitstop, effectClock, skidCooldown;
     private int attackStep;
@@ -58,6 +67,7 @@ public sealed partial class ArcadeGame : Game
     private float[] rivalTimers = [];
     private Vector2[] rivalLocks = [];
     private readonly List<Vector2> rivals = new();
+private Vector2[] rivalPrevPos = [];
     private readonly List<Vector2> parts = new();
     private readonly List<Vector2> consumables = new();
     private readonly List<float> consumableTypes = new();
@@ -90,6 +100,7 @@ public sealed partial class ArcadeGame : Game
         pixel = new Texture2D(GraphicsDevice,1,1);
         pixel.SetData(new[]{Color.White});
         LoadOriginalAtlas();
+        LoadLayerConfig();
         heroSprites = Enumerable.Range(0, 7).Select(i => LoadSprite($"VladmiroArcadeMovimento{i}")).ToArray();
         rivalSprites = [LoadSprite("RivalSucataMovimento"), LoadSprite("RivalBlindadoMovimento"), LoadSprite("RivalNeonMovimento")];
         uniqueBosses = Enumerable.Range(0, 4).Select(i => LoadSprite($"ChefeExclusivo{i}")).ToArray();
@@ -300,6 +311,7 @@ public sealed partial class ArcadeGame : Game
         }
         ramp = stage is 3 or 4 ? new Rectangle(rng.Next(320, 590), 144, 90, 40) : Rectangle.Empty;
         rivals.Clear(); parts.Clear();
+        Array.Resize(ref rivalPrevPos, rivals.Count);
         if (route.Kind == RouteKind.Workshop)
         {
             bossActive = false;
@@ -309,11 +321,14 @@ public sealed partial class ArcadeGame : Game
         SpawnRivals();
         SpawnCollectibles();
     }
+
     private void SpawnRivals()
     {
         rivalKinds = [];
         rivalTimers = [];
         rivalLocks = [];
+        rivalAnims = [];
+        rivalPrevPos = [];
         for (int i = 0; i < RivalCount; i++)
         {
             var spot = new Vector2(rng.Next(40, 200), rng.Next(85, 500));
@@ -322,9 +337,13 @@ public sealed partial class ArcadeGame : Game
             Array.Resize(ref rivalKinds, i + 1);
             Array.Resize(ref rivalTimers, i + 1);
             Array.Resize(ref rivalLocks, i + 1);
+            Array.Resize(ref rivalAnims, i + 1);
+            Array.Resize(ref rivalPrevPos, i + 1);
             rivalKinds[i] = kind;
             rivalTimers[i] = 1 + fxRng.NextSingle() * 2;
             rivalLocks[i] = Vector2.Zero;
+            rivalAnims[i] = new ChairAnimation();
+            rivalPrevPos[i] = rivals[i];
         }
         // Garante pelo menos um de cada tipo quando ha rivais suficientes.
         if (RivalCount >= 3)
@@ -528,7 +547,12 @@ public sealed partial class ArcadeGame : Game
             Vector2 previousPosition = position;
             MoveChair(dt);
 
-            float distance = Vector2.Distance(previousPosition, position);
+            Vector2 displacement = position - previousPosition;
+            float distance = displacement.Length();
+            float signedTravel = Vector2.Dot(displacement, facing);
+            bool isPropelling = dashTime > 0f || (input != Vector2.Zero && Vector2.Dot(input, velocity) > 0f);
+            if (layerConfigs.TryGetValue($"VladmiroArcadeMovimento{model}", out var chairCfg))
+                chairAnim.Update(signedTravel, chairCfg.WheelRadius, chairCfg.WheelRadius * 2f * MathF.PI, isPropelling);
             heroRolling = distance > .05f;
             heroRoll = (heroRoll + distance / 39f) % 1;
             rivalMotionTime += dt;
@@ -624,6 +648,17 @@ public sealed partial class ArcadeGame : Game
                     bool blocked = bossActive && Vector2.DistanceSquared(probe, boss) < 60 * 60;
                     Vector2 move = (blocked ? perp : toPlayer) * RivalSpeed * .7f * dt;
                     rivals[i] = Vector2.Clamp(rivals[i] + move, new Vector2(18, 85), new Vector2(942, 522));
+                }
+
+                // Atualiza a animação do rival (rodas pelo deslocamento).
+                if (i < rivalKinds.Length && i < rivalAnims.Length && i < rivalPrevPos.Length)
+                {
+                    float rivPrevDist = Vector2.Distance(rivalPrevPos[i], rivals[i]);
+                    Vector2 rivDelta = rivals[i] - rivalPrevPos[i];
+                    float rivSigned = Vector2.Dot(rivDelta, facing);
+                    rivalPrevPos[i] = rivals[i];
+                    var rCfg = cfgForKind(kind);
+                    rivalAnims[i].Update(rivSigned, rCfg.WheelRadius, rCfg.WheelRadius * 2f * MathF.PI, isPropelling);
                 }
 
                 if (Vector2.Distance(position, rivals[i]) <= 24)
@@ -1106,6 +1141,23 @@ public sealed partial class ArcadeGame : Game
         batch.Draw(sprite, destination, frame, tint, angle, origin, SpriteEffects.None, 0f);
     }
 
+    // Desenha um disco de roda girado em torno de seu centro (espaco da textura).
+    private void DrawWheel(Texture2D tex, Vector2 worldCenter, float angle, int size, Color tint)
+    {
+        if (tex == null) return;
+        var origin = new Vector2(tex.Width / 2f, tex.Height / 2f);
+        batch.Draw(tex, worldCenter, null, tint, angle, origin, 1f, SpriteEffects.None, 0f);
+    }
+
+    // Desenha um segmento de braço (ombro->cotovelo ou cotovelo->mao).
+    // origin eh a origem da textura (proxima articulacao).
+    private void DrawArmSegment(Texture2D tex, Vector2 originPos, Vector2 originTex, float angle, int size, Color tint)
+    {
+        if (tex == null) return;
+        var originVec = new Vector2(originTex.X, originTex.Y);
+        batch.Draw(tex, originPos, null, tint, angle, originVec, 1f, SpriteEffects.None, 0f);
+    }
+
     private static readonly Color[] ChairTints =
     [
         Color.White, new Color(255, 215, 180), new Color(205, 238, 255), new Color(204, 222, 215),
@@ -1242,13 +1294,26 @@ public sealed partial class ArcadeGame : Game
                         Box((int)mark.X - 3, (int)mark.Y - 3, 6, 6, Color.Cyan * (.3f + .1f * m));
                     }
                 }
-                DrawArenaRival(i, rival, roll, moving);
+                bool facingRight = position.X > rivals[i].X;
+                DrawLayeredCharacter(
+                    rivalKinds[i] switch
+                    {
+                        RivalKind.Sucata => "RivalSucataMovimento",
+                        RivalKind.Blindado => "RivalBlindadoMovimento",
+                        RivalKind.Neon => "RivalNeonMovimento",
+                        _ => "RivalSucataMovimento"
+                    },
+                    rival, 43, facingRight, Color.White,
+                    rivalAnims[i]);
             }
 
             Color chairTint = dashTime > 0 ? Color.LightGoldenrodYellow : Color.White;
             if (damageFlash > 0) chairTint = Color.Lerp(Color.White, Color.OrangeRed, damageFlash);
 
-            DrawArenaHero(chairTint);
+            DrawLayeredCharacter(
+                $"VladmiroArcadeMovimento{model}",
+                position, 55, heroFacingRight, chairTint,
+                chairAnim);
 
             foreach (var c in consumables)
                 DrawSprite(boltSprite, c, 20, Vector2.UnitX, Color.Gold);
@@ -1259,5 +1324,199 @@ public sealed partial class ArcadeGame : Game
         else DrawMenu();
         batch.End();
         base.Draw(time);
+    }
+
+    // Camada de um personagem (corpo + rodas + segmentos de braço).
+    private sealed class LayerPart
+    {
+        public Texture2D Texture = null!;
+        public Vector2 Origin = Vector2.Zero;
+    }
+
+    private sealed class LayerConfig
+    {
+        public string Kind = "";
+        public int FrameSize;
+        public Vector2 Shoulder;
+        public float UpperLen, ForeLen, BendSign = 1f;
+        public Vector2 WheelCenter, WheelOrigin; public float WheelRadius;
+        public Vector2 CasterCenter, CasterOrigin; public float CasterRadius;
+        public float RimRadius;
+        public float RestAngle, EndAngle;
+        public Vector2 UpperOrigin, ForeOrigin;
+        public Vector2 Elbow;
+        public Texture2D? Body, BigWheel, CasterWheel, UpperArm, ForeArm;
+    }
+
+    // Carrega camadas de camadas.json (gerado pelo tools-sprites-v1/build_layers.py).
+    private void LoadLayerConfig()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Sprites", "layers.json");
+        if (!File.Exists(path)) return;
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var doc = System.Text.Json.JsonDocument.Parse(stream);
+            foreach (var el in doc.RootElement.EnumerateObject())
+            {
+                var name = el.Name;
+                var r = el.Value;
+                var cfg = new LayerConfig
+                {
+                    Kind = r.GetProperty("kind").GetString() ?? "chair",
+                    FrameSize = r.GetProperty("frameSize").GetInt32(),
+                    Shoulder = new Vector2(
+                        r.GetProperty("shoulder")[0].GetSingle(),
+                        r.GetProperty("shoulder")[1].GetSingle()),
+                    UpperLen = r.GetProperty("upperLen").GetSingle(),
+                    ForeLen = r.GetProperty("foreLen").GetSingle(),
+                    BendSign = r.GetProperty("bend").GetSingle(),
+                    WheelCenter = new Vector2(
+                        r.GetProperty("wheel")[0].GetSingle(),
+                        r.GetProperty("wheel")[1].GetSingle()),
+                    WheelRadius = r.GetProperty("wheel")[2].GetSingle(),
+                    WheelOrigin = new Vector2(
+                        r.GetProperty("bigOrigin")[0].GetSingle(),
+                        r.GetProperty("bigOrigin")[1].GetSingle()),
+                    CasterCenter = new Vector2(
+                        r.GetProperty("caster")[0].GetSingle(),
+                        r.GetProperty("caster")[1].GetSingle()),
+                    CasterRadius = r.GetProperty("caster")[2].GetSingle(),
+                    CasterOrigin = new Vector2(
+                        r.GetProperty("casterOrigin")[0].GetSingle(),
+                        r.GetProperty("casterOrigin")[1].GetSingle()),
+                    RimRadius = r.GetProperty("rimRadius").GetSingle(),
+                    RestAngle = MathHelper.ToRadians(r.GetProperty("rest")[0].GetSingle()),
+                    EndAngle = MathHelper.ToRadians(r.GetProperty("push")[1].GetSingle()),
+                    UpperOrigin = new Vector2(
+                        r.GetProperty("upperOrigin")[0].GetSingle(),
+                        r.GetProperty("upperOrigin")[1].GetSingle()),
+                    ForeOrigin = new Vector2(
+                        r.GetProperty("foreOrigin")[0].GetSingle(),
+                        r.GetProperty("foreOrigin")[1].GetSingle()),
+                    Elbow = new Vector2(
+                        r.GetProperty("elbow")[0].GetSingle(),
+                        r.GetProperty("elbow")[1].GetSingle()),
+                };
+                // Carrega texturas das camadas (frame0-base, sem animação).
+                cfg.Body = LoadTextureSafe(cfg.Kind + "/" + Path.GetFileNameWithoutExtension(name) + "_Corpo.png", name + "_Corpo");
+                cfg.BigWheel = LoadTextureSafe(cfg.Kind + "/" + Path.GetFileNameWithoutExtension(name) + "_RodaGrande.png", name + "_RodaGrande");
+                cfg.CasterWheel = LoadTextureSafe(cfg.Kind + "/" + Path.GetFileNameWithoutExtension(name) + "_Rodinha.png", name + "_Rodinha");
+                cfg.UpperArm = LoadTextureSafe(cfg.Kind + "/" + Path.GetFileNameWithoutExtension(name) + "_BracoSup.png", name + "_BracoSup");
+                cfg.ForeArm = LoadTextureSafe(cfg.Kind + "/" + Path.GetFileNameWithoutExtension(name) + "_Antebraco.png", name + "_Antebraco");
+                layerConfigs[name] = cfg;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Falha ao carregar camadas: {ex.Message}");
+        }
+    }
+
+    private LayerConfig cfgForKind(RivalKind kind) => kind switch
+    {
+        RivalKind.Sucata => layerConfigs.TryGetValue("RivalSucataMovimento", out var c) ? c : null!,
+        RivalKind.Blindado => layerConfigs.TryGetValue("RivalBlindadoMovimento", out var c) ? c : null!,
+        RivalKind.Neon => layerConfigs.TryGetValue("RivalNeonMovimento", out var c) ? c : null!,
+        _ => layerConfigs.TryGetValue("RivalSucataMovimento", out var c2) ? c2 : null!,
+    };
+
+    private Texture2D LoadTextureSafe(string fallbackName, string fallbackName2)
+    {
+        // Tenta nomes alternativos; fallback para o frame0 original se a camada não existir.
+        foreach (var p in new[] { fallbackName, fallbackName2 })
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "Sprites", p + ".png");
+            if (File.Exists(path))
+            {
+                using var stream = File.OpenRead(path);
+                return Texture2D.FromStream(GraphicsDevice, stream);
+            }
+        }
+        // Fallback: tenta o nome original do sprite frame0 (não deve falhar).
+        return Texture2D.FromStream(GraphicsDevice,
+            File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Sprites", fallbackName2 + ".png")));
+    }
+
+    // Desenha um disco de roda girado em torno de seu centro (espaco da textura).
+    private void DrawWheel(Texture2D tex, Vector2 center, float angle, Color tint)
+    {
+        if (tex == null) return;
+        var origin = new Vector2(tex.Width / 2f, tex.Height / 2f);
+        batch.Draw(tex, center, null, tint, angle, origin, 1f, SpriteEffects.None, 0f);
+    }
+
+    // Desenha um segmento de braço (ombro->cotovelo ou cotovelo->mao).
+    // originTex eh o ponto de origem na textura (proxima articulacao).
+    private void DrawArmSegment(Texture2D tex, Vector2 jointPos, Vector2 originTex, float angle, Color tint)
+    {
+        if (tex == null) return;
+        var originVec = new Vector2(originTex.X, originTex.Y);
+        batch.Draw(tex, jointPos, null, tint, angle, originVec, 1f, SpriteEffects.None, 0f);
+    }
+
+    // Desenha um personagem com camadas: corpo estático, rodas girando pelo deslocamento,
+    // braços por IK com a mão no aro durante a propulsão. Retorna true se desenhou camadas.
+    private bool DrawLayeredCharacter(
+        string key, Vector2 center, int size, bool faceRight, Color tint,
+        ChairAnimation anim)
+    {
+        if (!layerConfigs.TryGetValue(key, out var cfg) || cfg.Body == null)
+            return false;
+
+        // Corpo base (desenhado primeiro, atrás de tudo).
+        var bodyRect = new Rectangle((int)center.X - size / 2, (int)center.Y - size / 2, size, size);
+        var flip = faceRight ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
+        batch.Draw(cfg.Body, bodyRect, null, tint, 0, Vector2.Zero, flip, 0f);
+
+        // ----- Rodas girando em torno de seus centros -----
+        var bigCenter = new Vector2(center.X + cfg.WheelCenter.X - cfg.WheelOrigin.X,
+                                     center.Y + cfg.WheelCenter.Y - cfg.WheelOrigin.Y);
+        var casterCenter = new Vector2(center.X + cfg.CasterCenter.X - cfg.CasterOrigin.X,
+                                        center.Y + cfg.CasterCenter.Y - cfg.CasterOrigin.Y);
+
+        // Ajusta para o centro do desenho (a roda fica na posição correta relativa ao centro do sprite):
+        // o offset cfg.WheelCenter já é medido a partir do centro do quadro (frameSize/2).
+        bigCenter.X += size / 2f - cfg.FrameSize / 2f;
+        bigCenter.Y += size / 2f - cfg.FrameSize / 2f;
+        casterCenter.X += size / 2f - cfg.FrameSize / 2f;
+        casterCenter.Y += size / 2f - cfg.FrameSize / 2f;
+
+        DrawWheel(cfg.BigWheel, bigCenter, -anim.WheelAngle, tint);
+        DrawWheel(cfg.CasterWheel, casterCenter,
+                  -anim.WheelAngle * (cfg.WheelRadius / MathF.Max(cfg.CasterRadius, 1f)), tint);
+
+        // ----- Braço: ombro -> cotovelo -> mão -----
+        // O ombro fica em posição relativa ao centro do sprite:
+        var shoulder = new Vector2(center.X + cfg.Shoulder.X - cfg.FrameSize / 2f,
+                                    center.Y + cfg.Shoulder.Y - cfg.FrameSize / 2f);
+
+        // Calcula a posição da mão (mão no aro durante o empurrão, retorno por dentro).
+        var hand = anim.GetHandPosition(
+            new Vector2(cfg.WheelCenter.X, cfg.WheelCenter.Y),
+            cfg.RimRadius,
+            cfg.RestAngle,
+            cfg.EndAngle,
+            0f); // armPhaseOffset = 0 (apenas um braço animado por sprite)
+
+        // Ajusta a mão para o centro do desenho:
+        hand.X += size / 2f - cfg.FrameSize / 2f;
+        hand.Y += size / 2f - cfg.FrameSize / 2f;
+
+        // Ajusta o ombro para o centro do desenho (já foi ajustado acima via shoulder).
+
+        // Resolve o braço (IK de dois ossos).
+        (var elbow, _) = ChairAnimation.SolveArm(shoulder, hand,
+            cfg.UpperLen, cfg.ForeLen, cfg.BendSign);
+
+        // Desenha braço superior (ombro -> cotovelo).
+        DrawArmSegment(cfg.UpperArm, shoulder, cfg.UpperOrigin,
+                       MathF.Atan2(elbow.Y - shoulder.Y, elbow.X - shoulder.X), tint);
+
+        // Desenha antebraço (cotovelo -> mão).
+        DrawArmSegment(cfg.ForeArm, elbow, cfg.ForeOrigin,
+                       MathF.Atan2(hand.Y - elbow.Y, hand.X - elbow.X), tint);
+
+        return true;
     }
 }
