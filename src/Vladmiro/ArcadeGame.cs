@@ -530,6 +530,9 @@ private Vector2[] rivalPrevPos = [];
                 dashCooldown = DashDuration;
                 dashPulse = 1;
                 audio.Play("boost");
+                // Efeito visual de ativação do impulso
+                Burst(position, Color.Yellow, 15);
+                Burst(position, Color.LightGoldenrodYellow, 8);
                 if (equipped.ContainsKey("Propulsor") && equipped.ContainsKey("Rodas") &&
                     particles.Any(p => p.Color == Color.OrangeRed && Vector2.Distance(p.Position, position) < 36))
                 {
