@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Audio;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 
@@ -20,8 +21,8 @@ public sealed partial class ArcadeGame : Game
     private Texture2D font = null!;
     private readonly AudioManager audio = new();
     private readonly PlayerSettings settings = PlayerSettings.Load();
-    private Microsoft.Xna.Framework.Audio.SoundEffect pickup = null!, boost = null!, impact = null!, skid = null!, theme = null!;
-    private Microsoft.Xna.Framework.Audio.SoundEffectInstance music = null!;
+    private Microsoft.Xna.Framework.Audio.SoundEffect pickup = null!, boost = null!, impact = null!, skid = null!, theme = null!, engine = null!;
+    private Microsoft.Xna.Framework.Audio.SoundEffectInstance music = null!, engineInstance = null!;
     private readonly List<(Vector2 Position, Vector2 Velocity, float Life, Color Color)> particles = new();
     private readonly List<(Vector2 Position, Vector2 Velocity, float Life)> hazards = new();
     private GamePadState previousPad;
@@ -29,6 +30,8 @@ public sealed partial class ArcadeGame : Game
     private bool heroFacingRight;
     private float heroRoll, rivalMotionTime, bossRoll;
     private bool heroRolling, bossRolling;
+    private float heroSuspension; // suspensão visual (positivo = afunda ao acelerar/frear)
+    private bool heroWasStationary; // para detectar arrancada
 
     // Runtime layered animation (rodas pelo deslocamento, braços por IK).
     private ChairAnimation chairAnim = new();
@@ -114,6 +117,9 @@ private Vector2[] rivalPrevPos = [];
         audio.Register("skid", skid = ArcadePresentation.Tone(280, 155, .16f));
         audio.Register("theme", theme = ArcadePresentation.Tone(0, 0, 3.2f, true));
         music = audio.CreateInstance("theme", loop: true) ?? theme.CreateInstance();
+        audio.Register("engine", engine = ArcadePresentation.Tone(120, 220, .4f, true));
+        engineInstance = audio.CreateInstance("engine", loop: true) ?? engine.CreateInstance();
+        engineInstance.IsLooped = true;
         music.IsLooped = true;
         music.Volume = .18f;
         audio.MusicEnabled = settings.MusicEnabled;
@@ -495,6 +501,25 @@ private Vector2[] rivalPrevPos = [];
             if (drift && velocity.LengthSquared() > 10000) seenDrift = true;
             // driftBlend: entra em ~0,10s, sai (recupera aderencia) em ~0,18s.
             driftBlend = Math.Clamp(driftBlend + (driftHeld ? dt / .10f : -dt / .18f), 0f, 1f);
+
+            // Áudio do motor: volume e pitch baseados na velocidade
+            if (engineInstance != null && !audio.Muted)
+            {
+                float speedRatio = Math.Clamp(velocity.Length() / 400f, 0f, 1f);
+                engineInstance.Volume = speedRatio * .15f;
+                engineInstance.Pitch = MathHelper.Lerp(-.5f, .5f, speedRatio);
+                if (speedRatio > .02f && engineInstance.State != SoundState.Playing)
+                    engineInstance.Play();
+                else if (speedRatio <= .02f && engineInstance.State == SoundState.Playing)
+                    engineInstance.Stop();
+            }
+
+            // Som contínuo de derrapagem
+            if (drift && velocity.LengthSquared() > 10000 && skidCooldown <= 0)
+            {
+                audio.Play("skid", .4f);
+                skidCooldown = .35f;
+            }
             dashCooldown=Math.Max(0,dashCooldown-dt);
             dashTime=Math.Max(0,dashTime-dt);
             grace=Math.Max(0,grace-dt);
@@ -553,12 +578,23 @@ private Vector2[] rivalPrevPos = [];
             bool isPropelling = dashTime > 0f || (input != Vector2.Zero && Vector2.Dot(input, velocity) > 0f);
             if (layerConfigs.TryGetValue($"VladmiroArcadeMovimento{model}", out var chairCfg))
                 chairAnim.Update(signedTravel, chairCfg.WheelRadius, chairCfg.WheelRadius * 2f * MathF.PI, isPropelling);
+
+            // Suspensão visual: cadeira afunda ao acelerar/frear forte, sobe ao parado
+            float accelInput = input != Vector2.Zero ? Vector2.Dot(input, velocity) / MathF.Max(velocity.Length(), 1f) : 0f;
+            float targetSuspension = Math.Clamp(accelInput * 1.5f, -1f, 1f);
+            heroSuspension = MathHelper.Lerp(heroSuspension, targetSuspension, 8f * dt);
             heroRolling = distance > .05f;
+
+            // Partículas de arrancada ao sair da inércia
+            bool stationaryNow = distance < 1f;
+            if (!stationaryNow && heroWasStationary && input != Vector2.Zero)
+                TrailAccel();
+            heroWasStationary = stationaryNow;
             heroRoll = (heroRoll + distance / 39f) % 1;
             rivalMotionTime += dt;
 
             skidCooldown -= dt;
-            if (dashTime > 0) Trail(Color.Orange);
+            if (dashTime > 0) Trail(Color.Orange, isDash: true);
             else if ((driftBlend > .35f || lateralSlip > 55) && velocity.LengthSquared() > 10000)
             {
                 bool fire = model == 4 || HasPart("Rodas Igneas");
@@ -714,6 +750,13 @@ private Vector2[] rivalPrevPos = [];
         previousPad=pad;
         base.Update(time);
     }
+    partial void OnWallImpact()
+    {
+        shake = Math.Max(shake, .18f);
+        Burst(position, Color.OrangeRed, 12);
+        audio.Play("impact", .6f);
+    }
+
     private void Play(string name, float volumeScale = 1f)
     {
         audio.Play(name, volumeScale);
@@ -916,9 +959,26 @@ private Vector2[] rivalPrevPos = [];
         }
     }
 
-    private void Trail(Color color)
+    private void Trail(Color color, bool isDash = false)
     {
-        particles.Add((position - facing * 13, -facing * 24, color == Color.OrangeRed ? .75f : .26f, color));
+        // Rastro de derrapagem/arrancada: partículas maiores e mais duráveis no impulso
+        float life = isDash ? 1.2f : (color == Color.OrangeRed ? .75f : .26f);
+        float speed = isDash ? 40f : 24f;
+        particles.Add((position - facing * 13, -facing * speed, life, color));
+        // Partícula extra de fumaça para derrapagem forte
+        if (!isDash && color == Color.SlateGray && fxRng.Next(3) == 0)
+        {
+            float smokeAngle = fxRng.NextSingle() * MathHelper.TwoPi;
+            var smokeDir = new Vector2(MathF.Cos(smokeAngle), MathF.Sin(smokeAngle)) * 6f;
+            particles.Add((position - facing * 18, -facing * 12 + smokeDir, .4f, Color.DarkSlateGray));
+        }
+    }
+
+    // Partículas de arrancada forte quando sai da inércia
+    private void TrailAccel()
+    {
+        particles.Add((position - facing * 10, -facing * 30, 1f, Color.Yellow));
+        particles.Add((position - facing * 14, -facing * 22, .8f, Color.LightYellow));
     }
 
     private void Burst(Vector2 center, Color color, int count)
@@ -1310,9 +1370,11 @@ private Vector2[] rivalPrevPos = [];
             Color chairTint = dashTime > 0 ? Color.LightGoldenrodYellow : Color.White;
             if (damageFlash > 0) chairTint = Color.Lerp(Color.White, Color.OrangeRed, damageFlash);
 
+            // Suspensão visual: cadeira desce ao acelerar/frear forte, sobe ao desacelerar
             DrawLayeredCharacter(
                 $"VladmiroArcadeMovimento{model}",
-                position, 55, heroFacingRight, chairTint,
+                position + new Vector2(0, heroSuspension * 4f),
+                55, heroFacingRight, chairTint,
                 chairAnim);
 
             foreach (var c in consumables)

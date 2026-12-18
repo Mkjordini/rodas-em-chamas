@@ -199,7 +199,12 @@ public sealed partial class ArcadeGame
                 damageWall++;
             }
         }
+        // Feedback visual e sonoro ao bater na parede
+        OnWallImpact();
     }
+
+    // Chama feedback de colisão com parede no contexto do ArcadeGame (shake, rumble, partículas)
+    partial void OnWallImpact();
 
     private void UpdatePartEffects(float dt, bool drift)
     {
